@@ -23,11 +23,31 @@
 /*****************************************************************************/
 /* RGB LED                                                                   */
 /*****************************************************************************/
+#define BSP_PIN_RGB_RED        P9_0
+#define BSP_PORT_RGB_RED       GPIO_PRT9
+#define BSP_MASK_RGB_RED       (1 << 0)
 
+#define BSP_PIN_RGB_BLUE       P8_0
+#define BSP_PORT_RGB_BLUE      GPIO_PRT8
+#define BSP_MASK_RGB_BLUE      (1 << 0)
+
+#define BSP_PIN_RGB_GREEN      P9_2
+#define BSP_PORT_RGB_GREEN     GPIO_PRT9
+#define BSP_MASK_RGB_GREEN     (1 << 2)
 /*****************************************************************************/
 /* Push Buttons                                                              */
 /*****************************************************************************/
+#define BSP_PIN_BUTTON_1       P6_3
+#define BSP_PORT_BUTTON_1      GPIO_PRT6
+#define BSP_MASK_BUTTON_1      (1 << 3)
 
+#define BSP_PIN_BUTTON_2       P6_4
+#define BSP_PORT_BUTTON_2      GPIO_PRT6
+#define BSP_MASK_BUTTON_2      (1 << 4)
+
+#define BSP_PIN_BUTTON_3       P6_5
+#define BSP_PORT_BUTTON_3      GPIO_PRT6
+#define BSP_MASK_BUTTON_3      (1 << 5)
 /*****************************************************************************/
 /* I2C                                                                       */
 /*****************************************************************************/

@@ -21,12 +21,26 @@
  */
 bool hw_init_buttons(void)
 {
+    cy_rslt_t rslt;
+
     // Initialize SW1
+    rslt = cyhal_gpio_init(BSP_PIN_BUTTON_1,  CYHAL_GPIO_DIR_INPUT, CYHAL_GPIO_DRIVE_NONE, true);
+    if (rslt != CY_RSLT_SUCCESS) {
+        return false;
+    }
 
     // Initialize SW2
+    rslt = cyhal_gpio_init(BSP_PIN_BUTTON_2,  CYHAL_GPIO_DIR_INPUT, CYHAL_GPIO_DRIVE_NONE, true);
+    if (rslt != CY_RSLT_SUCCESS) {
+        return false;
+    }
 
     // Initialize SW3
-    
+    rslt = cyhal_gpio_init(BSP_PIN_BUTTON_3,  CYHAL_GPIO_DIR_INPUT, CYHAL_GPIO_DRIVE_NONE, true);
+    if (rslt != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
     return true;
 }
 

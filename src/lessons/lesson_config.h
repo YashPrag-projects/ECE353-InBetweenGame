@@ -16,7 +16,7 @@
 #define HOMEWORK 2
 
 #define LESSON_NUMBER     1
-#define LESSON_TYPE       TUTORIAL 
+#define LESSON_TYPE       EXERCISE 
 
 #if (LESSON_NUMBER >= 5)
 #define ENABLE_FREERTOS_ECE353

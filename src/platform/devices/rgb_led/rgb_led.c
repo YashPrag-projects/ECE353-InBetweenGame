@@ -43,6 +43,23 @@
  */
 bool hw_init_rgb_led_gpio(void)
 {
+    cy_rslt_t rslt;
+
+    rslt = cyhal_gpio_init(BSP_PIN_RGB_RED,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
+    if (rslt != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    rslt = cyhal_gpio_init(BSP_PIN_RGB_BLUE,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
+    if (rslt != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    rslt = cyhal_gpio_init(BSP_PIN_RGB_GREEN,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
+    if (rslt != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
     return true;
 }
 

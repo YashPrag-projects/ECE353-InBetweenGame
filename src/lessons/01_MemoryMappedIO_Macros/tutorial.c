@@ -30,11 +30,16 @@
 /******************************************************************************
  * Button Macros
  ******************************************************************************/
+#define ADDR_PORT6_IN   (0x40310310)
+#define REG_PORT6_IN    (*(volatile uint32_t*)(ADDR_PORT6_IN))
+#define REG_SW1_IN      REG_PORT6_IN
 
 /******************************************************************************
  * LED Macros
  ******************************************************************************/
-
+#define ADDR_PORT9_OUT   (0x40310310)
+#define REG_PORT9_OUT    (*(volatile uint32_t*)(ADDR_PORT9_OUT))
+#define REG_RGB_RED_OUT  REG_PORT9_OUT
 /******************************************************************************
  * Global variables                                                           
  ******************************************************************************/
@@ -56,6 +61,14 @@ void  application_start(void)
 
     while(1)
     {
+        if((REG_SW1_IN & 0x8) == 0x0) {
+            /* SW1 is pressed, so turn on the red LED */
+            REG_RGB_RED_OUT = REG_RGB_RED_OUT | 0x01;
+        }
+        else {
+            /* SW1 is not pressed, so turn on the red LED */
+            REG_RGB_RED_OUT = REG_RGB_RED_OUT & 0xFFFFFFFE;
+        }
     };
 }
 
@@ -64,6 +77,11 @@ void  application_start(void)
  ******************************************************************************/
  void hw_init(void)
  {
+    /* Initialize the Button 1 */
+    hw_init_buttons();
+
+    /* Initialize the Button 1 */
+    hw_init_rgb_led_gpio();
  }
 
 #endif
