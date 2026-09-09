@@ -33,7 +33,7 @@
 
 #define BSP_PIN_RGB_GREEN      P9_2
 #define BSP_PORT_RGB_GREEN     GPIO_PRT9
-#define BSP_MASK_RGB_GREEN     (1 << 2)
+#define BSP_MASK_RGB_GREEN     (1 << 0)
 /*****************************************************************************/
 /* Push Buttons                                                              */
 /*****************************************************************************/

@@ -11,6 +11,7 @@
 
 #include "rgb_led.h"
 #include "bsp.h"
+#include "cy_result.h"
 #include "platform_hal.h"
 
 /*****************************************************************************/
@@ -44,19 +45,21 @@
 bool hw_init_rgb_led_gpio(void)
 {
     cy_rslt_t rslt;
+    cy_rslt_t bslt;
+    cy_rslt_t gslt;
 
     rslt = cyhal_gpio_init(BSP_PIN_RGB_RED,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
     if (rslt != CY_RSLT_SUCCESS) {
         return false;
     }
 
-    rslt = cyhal_gpio_init(BSP_PIN_RGB_BLUE,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
-    if (rslt != CY_RSLT_SUCCESS) {
+    bslt = cyhal_gpio_init(BSP_PIN_RGB_BLUE,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
+    if (bslt != CY_RSLT_SUCCESS) {
         return false;
     }
 
-    rslt = cyhal_gpio_init(BSP_PIN_RGB_GREEN,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
-    if (rslt != CY_RSLT_SUCCESS) {
+    gslt = cyhal_gpio_init(BSP_PIN_RGB_GREEN,  CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
+    if (gslt != CY_RSLT_SUCCESS) {
         return false;
     }
 

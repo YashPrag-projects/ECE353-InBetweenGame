@@ -9,9 +9,6 @@
  * 
  */
 
-#define ADDR_PORT6_IN  (0x40310310)
-#define REG_PORT6_IN   (*(volatile uint32_t*)(ADDR_PORT6_IN))
-
 #include "main.h"
 #include "lesson_config.h"
 
@@ -34,23 +31,26 @@
 /******************************************************************************
  * Button Macros
  ******************************************************************************/
-#define ADDR_PORT6_IN   (0x40310310)
-#define REG_PORT6_IN    (*(volatile uint32_t*)(ADDR_PORT6_IN))
-#define REG_SW1_IN      REG_PORT6_IN
-#define REG_SW2_IN      REG_PORT6_IN
-#define REG_SW3_IN      REG_PORT6_IN
+#define ADDR_PORT6_IN (0x40310310)
+#define REG_PORT6_IN (*(volatile uint32_t*)(ADDR_PORT6_IN))
+
+#define REG_SW1_IN REG_PORT6_IN
+#define REG_SW2_IN REG_PORT6_IN
+#define REG_SW3_IN REG_PORT6_IN
 /******************************************************************************
  * LED Macros
  ******************************************************************************/
-#define ADDR_PORT9_OUT     (0x4031480)
-#define REG_PORT9_OUT      (*(volatile uint32_t*)(ADDR_PORT9_OUT))
+#define ADDR_PORT9_OUT (0x40310480)
+#define REG_PORT9_OUT (*(volatile uint32_t*)(ADDR_PORT9_OUT))
 
-#define ADDR_PORT8_OUT     (0x40310400)
-#define REG_PORT8_OUT      (*(volatile uint32_t*)(ADDR_PORT8_OUT))
+#define REG_RGB_RED_OUT REG_PORT9_OUT
+#define REG_RGB_GREEN_OUT REG_PORT8_OUT
 
-#define REG_RGB_RED_OUT    REG_PORT9_OUT
-#define REG_RGB_BLUE_OUT   REG_PORT8_OUT
-#define REG_RGB_GREEN_OUT  REG_PORT9_OUT
+
+#define ADDR_PORT8_OUT (0x40310400)
+#define REG_PORT8_OUT (*(volatile uint32_t*)(ADDR_PORT8_OUT))
+
+#define REG_RGB_BLUE_OUT REG_PORT9_OUT
 /******************************************************************************
  * Global variables                                                           
  ******************************************************************************/
@@ -72,31 +72,29 @@ void  application_start(void)
 
     while(1)
     {
-        if((REG_SW1_IN & BSP_MASK_RGB_RED) == 0x0) {
+        if((REG_SW1_IN & 0x08) == 0x0) {
             /* SW1 is pressed, so turn on the red LED */
             REG_RGB_RED_OUT = REG_RGB_RED_OUT | 0x01;
         }
         else {
             /* SW1 is not pressed, so turn on the red LED */
-            REG_RGB_RED_OUT = REG_RGB_RED_OUT & 0xFFFFFFFE;
+            REG_RGB_RED_OUT = REG_RGB_RED_OUT & ~0x01;
         }
 
-        if((REG_SW2_IN & BSP_MASK_RGB_GREEN) == 0x0) {
-            /* SW1 is pressed, so turn on the red LED */
-            REG_RGB_GREEN_OUT = REG_RGB_GREEN_OUT | 0x04;
+        if((REG_SW2_IN & 0x20) == 0x0) {
+            /* SW2 is pressed, so turn on the green LED */
+            REG_RGB_GREEN_OUT = REG_RGB_GREEN_OUT | 0x01;
         }
         else {
-            /* SW1 is not pressed, so turn on the red LED */
-            REG_RGB_GREEN_OUT = REG_RGB_GREEN_OUT & 0xFFFFFFFB;
+            REG_RGB_GREEN_OUT = REG_RGB_GREEN_OUT & ~0x01;
         }
 
-        if((REG_SW3_IN & BSP_MASK_RGB_BLUE) == 0x0) {
-            /* SW1 is pressed, so turn on the red LED */
-            REG_RGB_BLUE_OUT = REG_RGB_BLUE_OUT | 0x01;
+        if((REG_SW3_IN & 0x10) == 0x0) {
+            /* SW3 is pressed, so turn on the blue LED */
+            REG_RGB_BLUE_OUT = REG_RGB_BLUE_OUT | 0x04;
         }
         else {
-            /* SW1 is not pressed, so turn on the red LED */
-            REG_RGB_BLUE_OUT = REG_RGB_BLUE_OUT & 0xFFFFFFF7;
+            REG_RGB_BLUE_OUT = REG_RGB_BLUE_OUT & ~0x04;
         }
     }
 }
@@ -114,15 +112,7 @@ void  application_start(void)
     /* Initialize the RGB LED */
     cyhal_gpio_init(BSP_PIN_RGB_RED, CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
     cyhal_gpio_init(BSP_PIN_RGB_GREEN, CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
-    cyhal_gpio_init(BSP_PIN_RGB_BLUE, CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);    
-
-
-    /* Initialize the Buttons */
-    hw_init_buttons();
-
-    /* Initialize the Buttons */
-    hw_init_rgb_led_gpio();
-
+    cyhal_gpio_init(BSP_PIN_RGB_BLUE, CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false); 
  }
 
 #endif
