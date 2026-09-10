@@ -79,26 +79,26 @@
 /*****************************************************************************/
 /* LCD                                                                       */
 /*****************************************************************************/
-#define BSP_PIN_LCD_D0         P0_0
-#define BSP_PIN_LCD_D1         P0_0
-#define BSP_PIN_LCD_D2         P0_0
-#define BSP_PIN_LCD_D3         P0_0
-#define BSP_PIN_LCD_D4         P0_0
-#define BSP_PIN_LCD_D5         P0_0
-#define BSP_PIN_LCD_D6         P0_0
-#define BSP_PIN_LCD_D7         P0_0
-#define BSP_PIN_LCD_CSX        P0_0
-#define BSP_PIN_LCD_DCX        P0_0
-#define BSP_PIN_LCD_WRX        P0_0
+#define BSP_PIN_LCD_D0         P2_0
+#define BSP_PIN_LCD_D1         P2_1
+#define BSP_PIN_LCD_D2         P2_2
+#define BSP_PIN_LCD_D3         P2_3
+#define BSP_PIN_LCD_D4         P2_4
+#define BSP_PIN_LCD_D5         P2_5
+#define BSP_PIN_LCD_D6         P2_6
+#define BSP_PIN_LCD_D7         P2_7
+#define BSP_PIN_LCD_CSX        P1_0
+#define BSP_PIN_LCD_DCX        P1_1
+#define BSP_PIN_LCD_WRX        P1_2
 
-#define BSP_PORT_LCD_DATA       GPIO_PRT0
-#define BSP_PORT_LCD_CSX        GPIO_PRT0
-#define BSP_PORT_LCD_DCX        GPIO_PRT0
-#define BSP_PORT_LCD_WRX        GPIO_PRT0
+#define BSP_PORT_LCD_DATA       GPIO_PRT2
+#define BSP_PORT_LCD_CSX        GPIO_PRT1
+#define BSP_PORT_LCD_DCX        GPIO_PRT1
+#define BSP_PORT_LCD_WRX        GPIO_PRT1
 
 #define BSP_MASK_LCD_CSX        (1 << 0)
-#define BSP_MASK_LCD_DCX        (1 << 0)
-#define BSP_MASK_LCD_WRX        (1 << 0)
+#define BSP_MASK_LCD_DCX        (1 << 1)
+#define BSP_MASK_LCD_WRX        (1 << 2)
 
 /*****************************************************************************/
 /* Joystick                                                                  */

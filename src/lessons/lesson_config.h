@@ -15,7 +15,7 @@
 #define EXERCISE 1
 #define HOMEWORK 2
 
-#define LESSON_NUMBER     1
+#define LESSON_NUMBER     2
 #define LESSON_TYPE       EXERCISE 
 
 #if (LESSON_NUMBER >= 5)

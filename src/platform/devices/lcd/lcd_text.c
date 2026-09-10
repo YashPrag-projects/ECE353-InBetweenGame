@@ -58,12 +58,17 @@
  static bool MAYBE_UNUSED lcd_draw_char(uint16_t *x, uint16_t y, char c, uint16_t color_fg, uint16_t color_bg)
 {
     // Verify that the x pointer is not NULL
-
+    if (x == NULL) {
+        return false;
+    }
     // Check to see if the width of the charater bitmap plus the offset is greater than 320
-
+    if ((*x + lcd_font_20pt_get_width(c)) > 320) { 
+        return false;
+    }
     // Draw the image
-    
+    lcd_draw_image(*x, y, lcd_font_20pt_get_width(c), lcd_font_20pt_get_height(c), lcd_font_20pt_get_bitmap(c), color_fg, color_bg, false);
     // Move the x offset for the next character
+    *x += lcd_font_20pt_get_width(c);
 
     return true;
 }
@@ -100,8 +105,12 @@
     lcd_console_erase_line(x_offset, y);
 
 	/* Determine the length of the string */
+    int length = strlen(str);
 
     /* Draw each character in the string */
+    for (int i = 0; i < length; i++) {
+        lcd_draw_char(&x_offset, y, str[i], fg_color, bg_color);
+    }
     
     return true;
 }

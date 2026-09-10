@@ -33,7 +33,7 @@
 __STATIC_INLINE void lcd_write_byte(uint8_t byte)
 {
   /* Write all 8 bits to the data port */
-
+  BSP_PORT_LCD_DATA->OUT = byte;
 }
 
 /******************************************************************************
@@ -46,19 +46,19 @@ void lcd_write_cmd_u8(uint8_t DL)
 {
   
   // Start a transaction to the LCD by setting LCD_CSX low
-
+  BSP_PORT_LCD_CSX->OUT_CLR = BSP_MASK_LCD_CSX;
   // Indicate this is an instruction by setting the value on the LCD_DCX GPIO Pin
-
+  BSP_PORT_LCD_DCX->OUT_CLR = BSP_MASK_LCD_DCX;
   // Send the 8 bits of the command 
-
+  lcd_write_byte(DL);
   // Set the write signal LCD_WRX low
-
+  BSP_PORT_LCD_WRX->OUT_CLR = BSP_MASK_LCD_WRX;
   // Set the write signal LCD_WRX high
-
+  BSP_PORT_LCD_WRX->OUT_SET = BSP_MASK_LCD_WRX;
   // Default back to sending a data packet by LCD_DCX GPIO Pin
-
+  BSP_PORT_LCD_DCX->OUT_SET = BSP_MASK_LCD_DCX;
   // End the transaction to the LCD by setting LCD_CSX high
-
+  BSP_PORT_LCD_CSX->OUT_SET = BSP_MASK_LCD_CSX;
 }
 
 /*******************************************************************************
@@ -71,15 +71,15 @@ void lcd_write_cmd_u8(uint8_t DL)
 void  lcd_write_data_u8 (uint8_t x)
 {
   // Start a transaction to the LCD by setting LCD_CSX low
-
+  BSP_PORT_LCD_CSX->OUT_CLR = BSP_MASK_LCD_CSX;
   // Write the data byte
-  
+  lcd_write_byte(x);
   // Set the write signal LCD_WRX low
-
+  BSP_PORT_LCD_WRX->OUT_CLR = BSP_MASK_LCD_WRX;
   // Set the write signal LCD_WRX high
-
+  BSP_PORT_LCD_WRX->OUT_SET = BSP_MASK_LCD_WRX;
   // End the transaction to the LCD by setting LCD_CSX high
-
+  BSP_PORT_LCD_CSX->OUT_SET = BSP_MASK_LCD_CSX;
 }
 
 /*******************************************************************************
@@ -92,22 +92,24 @@ void  lcd_write_data_u8 (uint8_t x)
 //write  data word
 void  lcd_write_data_u16(uint16_t y)
 {
+  uint8_t DH = y>>8;
+  uint8_t DL = y;
   // Start a transaction to the LCD by setting LCD_CSX low
-
+  BSP_PORT_LCD_CSX->OUT_CLR = BSP_MASK_LCD_CSX;
   // Send the upper 8 bits of the current pixel's color
-
+  lcd_write_byte(DH);
   // Set the write signal LCD_WRX low
-
+  BSP_PORT_LCD_WRX->OUT_CLR = BSP_MASK_LCD_WRX;
   // Set the write signal LCD_WRX high
-
+  BSP_PORT_LCD_WRX->OUT_SET = BSP_MASK_LCD_WRX;
   // Send the lower 8 bits of the current pixel's color
-
+  lcd_write_byte(DL);
   // Set the write signal LCD_WRX low
-
+  BSP_PORT_LCD_WRX->OUT_CLR = BSP_MASK_LCD_WRX;
   // Set the write signal LCD_WRX high
-
+  BSP_PORT_LCD_WRX->OUT_SET = BSP_MASK_LCD_WRX;
   // End the transaction to the LCD by setting LCD_CSX high
-
+  BSP_PORT_LCD_CSX->OUT_SET = BSP_MASK_LCD_CSX;
 }
 
 /******************************************************************************
@@ -321,5 +323,30 @@ void lcd_config_screen(void)
  *****************************************************************************/
 bool lcd_config_gpio(void)
 {
+  cy_rslt_t rslt = CY_RSLT_SUCCESS;
+
+  cyhal_gpio_t output_pins[] = {
+    BSP_PIN_LCD_CSX,
+    BSP_PIN_LCD_DCX,
+    BSP_PIN_LCD_WRX,
+    BSP_PIN_LCD_D0,
+    BSP_PIN_LCD_D1,
+    BSP_PIN_LCD_D2,
+    BSP_PIN_LCD_D3,
+    BSP_PIN_LCD_D4,
+    BSP_PIN_LCD_D5,
+    BSP_PIN_LCD_D6,
+    BSP_PIN_LCD_D7,
+  };
+
+  // Initalize all GPIO pins used for LCD
+  // to be outputs with a strong drive mode and set them high
+  for (int i = 0; i < sizeof(output_pins)/sizeof(output_pins[0]); i++) {
+    rslt = cyhal_gpio_init(output_pins[i], CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, true);
+    if (rslt != CY_RSLT_SUCCESS) {
+      return false;
+    }
+  }
+
   return true;
 }

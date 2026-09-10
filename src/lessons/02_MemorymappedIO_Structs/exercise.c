@@ -40,6 +40,9 @@ void  application_start(void)
 
     hw_init();
 
+    char *text = "ECE353 ICE 02";
+
+    lcd_draw_string(text, LCD_MSG_XPOS, LCD_MSG_YPOS, 0xFFF0, 0x0000);
 
     
     while(1)
@@ -53,7 +56,7 @@ void  application_start(void)
  ******************************************************************************/
  void hw_init(void)
  {
-
+    hw_init_lcd();
  }
 
 #endif

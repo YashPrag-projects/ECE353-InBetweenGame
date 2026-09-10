@@ -40,8 +40,12 @@ void  application_start(void)
 
     hw_init();
 
+    /* Draw a rectangle on the LCD screen*/
+    lcd_draw_rectangle(RECTANGLE_XPOS, RECTANGLE_YPOS, 50, 75, LCD_COLOR_RED, true);
+
     while(1)
     {
+
     };
 }
 
@@ -50,7 +54,8 @@ void  application_start(void)
  ******************************************************************************/
  void hw_init(void)
  {
-
+    /* Initialize the LCD */
+    hw_init_lcd();
  }
 
 #endif
