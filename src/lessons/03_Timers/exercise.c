@@ -38,41 +38,35 @@ void  application_start(void)
 {
     uint32_t longest_button_press_time = 0;
     uint32_t current_button_press_time = 0;
+    uint32_t loops = 0;
 
     platform_print_banner(LESSON_NAME);
 
     hw_init();
-
-    hw_init_buttons();
 
     while(1) {
         while (buttons_sw1_pressed() == false) {
             /* do nothing, just wait */
         }
 
-        while(buttons_sw1_pressed() == true) {
-            /* set the buzzer on */
-            BSP_PORT_BUZZER->OUT_SET = BSP_MASK_BUZZER;
-
-            hw_init_systick(TICK_COUNT_MS_001, false);
+        loops = 0;
+        while(buttons_sw1_pressed() == true) {            
 
             /* Wait for hte SysTick timer to expire */
-            systick_wait_for_expire();
+            while (buttons_sw1_pressed() == true) {
+                systick_wait_for_expire();
+                loops += 1;
+            }
 
-            /* Set the buzzer off */
-            BSP_PORT_BUZZER->OUT_CLR = BSP_MASK_BUZZER;
+            current_button_press_time = loops * 10;
 
-            /* Wait for the SysTick timer to expire */
-            systick_wait_for_expire();
+            if (current_button_press_time > longest_button_press_time) {
+                longest_button_press_time = current_button_press_time;
+            }
+
+            printf("Current Button Press Length: %lu ms\r\n", (unsigned long)current_button_press_time);
+            printf("Longest Button Press Length: %lu ms\r\n", (unsigned long)longest_button_press_time);
         }
-
-        current_button_press_time = 100 * SysTick->VAL;
-        if (current_button_press_time > longest_button_press_time) {
-            longest_button_press_time = current_button_press_time;
-        }
-
-        printf("Current Button Press Length: " + current_button_press_time);
-        printf("Longest Button Press Length: " + longest_button_press_time);
     };
 }
 
@@ -83,9 +77,6 @@ void  application_start(void)
  {
     /* Enable the SysTick timer so that it counts 10mS */
     hw_init_systick(TICK_COUNT_MS_001 * 10, false);
-
-    /* Initialize the buzzer */
-    hw_init_buzzer();
 
     /* Initialize the buttons */
     hw_init_buttons();
