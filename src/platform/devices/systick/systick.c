@@ -20,7 +20,24 @@
  */
 void hw_init_systick(uint32_t ticks, bool enable_interrupts)
 {
+    /* Disable the SysTick timer */
+    SysTick->CTRL &= ~SysTick_CTRL_ENABLE_Msk;
 
+    /* Set the reload value */
+    SysTick->LOAD = ticks - 1;
+
+    /* Clear the current value */
+    SysTick->VAL = 0;
+
+    /* Set the clock source and enable the timer */
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+
+    /* Enable the SysTick interrupt if requested */
+    if(enable_interrupts) {
+        SysTick->CTRL |= SysTick_CTRL_TICKINT_Msk;
+    } else {
+        SysTick->CTRL &= ~SysTick_CTRL_TICKINT_Msk;
+    }
 }
 
 /**
@@ -29,5 +46,7 @@ void hw_init_systick(uint32_t ticks, bool enable_interrupts)
  */
 void systick_wait_for_expire(void)
 {
-
+    while ((SysTick->CTRL & SysTick_CTRL_COUNTFLAG_Msk) == 0) {
+        /* Nothing */
+    }
 }

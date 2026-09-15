@@ -18,7 +18,7 @@
 /******************************************************************************
  * Macro definitions for task parameters                                                           
  ******************************************************************************/
-
+#define TICK_COUNT_MS_001    100000 // Number of ticks for 1ms
 /******************************************************************************
  * Global variables                                                           
  ******************************************************************************/
@@ -41,6 +41,25 @@ void  application_start(void)
 
     while(1)
     {
+        while (buttons_sw1_pressed() == false) {
+            /* do nothing, just wait */
+        }
+
+        while(buttons_sw1_pressed() == true) {
+            /* set the buzzer on */
+            BSP_PORT_BUZZER->OUT_SET = BSP_MASK_BUZZER;
+
+            hw_init_systick(TICK_COUNT_MS_001, false);
+
+            /* Wait for hte SysTick timer to expire */
+            systick_wait_for_expire();
+
+            /* Set the buzzer off */
+            BSP_PORT_BUZZER->OUT_CLR = BSP_MASK_BUZZER;
+
+            /* Wait for the SysTick timer to expire */
+            systick_wait_for_expire();
+        }
     };
 }
 
@@ -52,12 +71,16 @@ void  application_start(void)
     /* Enable the SysTick timer so that it counts 10mS */
 
     /* Initialize the buzzer */
+    hw_init_buzzer_tutorial();
 
     /* Initialize the buttons */
+    hw_init_buttons();
  }
 
 static void hw_init_buzzer_tutorial(void)
 {
+    /* Initialize the GPIO pin for the buzzer */
+    cyhal_gpio_init(BSP_PIN_BUZZER, CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, false);
 }
 
 #endif

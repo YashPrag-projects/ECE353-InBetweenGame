@@ -55,7 +55,7 @@ bool hw_init_buttons(void)
  */
 bool buttons_sw1_pressed(void)
 {
-    return true;
+    return (GPIO_PRT6->IN & (1 << 3)) == 0;
 }
 
 /**
@@ -66,7 +66,7 @@ bool buttons_sw1_pressed(void)
  */
 bool buttons_sw2_pressed(void)
 {
-    return true;
+    return (GPIO_PRT6->IN & (1 << 4)) == 0;
 }
 
 /**
@@ -77,5 +77,5 @@ bool buttons_sw2_pressed(void)
  */
 bool buttons_sw3_pressed(void)
 {
-    return true;
+    return (GPIO_PRT6->IN & (1 << 5)) == 0;
 }
