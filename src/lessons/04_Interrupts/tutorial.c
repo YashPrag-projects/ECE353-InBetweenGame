@@ -24,6 +24,9 @@
  * Global variables                                                           
  ******************************************************************************/
 static char LESSON_NAME[] = "Tutorial 04 -- Interrupts";
+static cyhal_timer_t timer_handle = {0};
+static cyhal_timer_cfg_t timer_config = {0};
+
 
 /******************************************************************************
  * Function prototypes 
@@ -50,11 +53,16 @@ void  application_start(void)
  * Function Definitions 
  ******************************************************************************/
 
- void hw_init(void)
- {
+ void hw_init(void) {
     /* The UART used to print messages was initialize as part of the BSP initialization */
 
     /* Initialize the RED LED as an output pin*/
+    cyhal_gpio_init(BSP_PIN_RGB_RED, CYHAL_GPIO_DIR_OUTPUT, CYHAL_GPIO_DRIVE_STRONG, 0);
+
+    if (!hw_init_timer(&timer_handle, &timer_config, handler_timer, 2, TICK_COUNT_MS_050)) {
+        printf("Failed to initalize timer\n\r");
+        return;
+    }
  }
 
 /**
@@ -66,6 +74,15 @@ void  application_start(void)
  */
 static void handler_timer(void *handler_arg, cyhal_timer_event_t event)
 {
+    static uint8_t count = 0;
+    if ((event & CYHAL_TIMER_IRQ_TERMINAL_COUNT) == CYHAL_TIMER_IRQ_TERMINAL_COUNT) {
+        count = (count + 1) % 10; // increment count and wrap around after 10
+
+        if (count == 0) {
+            /* toggle RED LED*/
+            BSP_PORT_RGB_RED-> OUT_INV = BSP_MASK_RGB_RED;
+        }
+    }
 }
 
 
