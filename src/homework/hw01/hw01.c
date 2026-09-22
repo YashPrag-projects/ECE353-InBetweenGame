@@ -82,7 +82,13 @@ void  application_start(void)
 
     hw_init();
 
-    /* Show the game state immediately at boot, per spec: 2C, $1000/$100/$5000 */
+    between_render_start_screen();
+    while(!sw1_press_pending) {
+        // Start screen
+    }
+    sw1_press_pending = false;
+
+    /* Starting game of 2 of clubs, $1000/$100/$5000 */
     hw01_show_initial_state();
 
     while(1)
@@ -141,9 +147,7 @@ void  application_start(void)
 
 /**
  * @brief
- *  Timer ISR, fired every 25 mS. Samples SW1/SW2, compares each sample
- *  against its previous sample, and flags a debounced press only on a
- *  falling edge (previous sample "not pressed" -> current sample "pressed").
+ *  Timer ISR, fired every 25 mS for debouncing
  */
 static void debounce_timer_callback(void *callback_arg, cyhal_timer_event_t event)
 {
@@ -168,8 +172,7 @@ static void debounce_timer_callback(void *callback_arg, cyhal_timer_event_t even
 /**
  * @brief
  *  Handles a single debounced SW1 press: either starts the game (first
- *  press) or advances to the next card in the fixed sequence and updates
- *  the funds/card display accordingly.
+ *  press) or advances to the next card
  */
 static void hw01_advance_card(void)
 {
