@@ -21,6 +21,8 @@ deck_t Game_Deck;
  */
 void between_game_init(void)
 {
+    deck_init(&Game_Deck);
+    deck_randomize(&Game_Deck);
 }
 
 
@@ -31,13 +33,17 @@ void between_game_init(void)
  */
 card_t * between_get_card(void)
 {
-    card_t *next_card = NULL;
-
-    return next_card;
+    return deck_next_card(&Game_Deck);
 }
 
 void between_deck_shuffle(bool randomize)
 {
+    Game_Deck.card_index = 0;
+
+    if (randomize)
+    {
+        deck_randomize(&Game_Deck);
+    }
 }   
 
 /************************************************************
@@ -71,6 +77,14 @@ void between_deck_shuffle(bool randomize)
  */
  void between_render_player_funds(uint32_t funds, uint16_t fcolor, uint16_t bcolor)
  {
+    char buffer[16];
+    snprintf(buffer, sizeof(buffer), "Funds: %lu", (unsigned long)funds);
+
+    lcd_draw_string(buffer,
+                     BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
+                     BETWEEN_PLAYER_FUNDS_COORD_Y,
+                     fcolor, bcolor);
+    
  }
 
 /**
@@ -83,6 +97,13 @@ void between_deck_shuffle(bool randomize)
  */
 void between_render_player_bet(uint32_t bet, uint16_t fcolor, uint16_t bcolor)
 {
+    char buffer[16];
+    snprintf(buffer, sizeof(buffer), "Bet: %lu", (unsigned long)bet);
+
+    lcd_draw_string(buffer,
+                     BETWEEN_PLAYER_BET_STRING_COORD_X,
+                     BETWEEN_PLAYER_BET_COORD_Y,
+                     fcolor, bcolor);
 }
 
 
@@ -96,6 +117,13 @@ void between_render_player_bet(uint32_t bet, uint16_t fcolor, uint16_t bcolor)
  */
 void between_render_bank_funds(uint32_t pot_funds, uint16_t fcolor, uint16_t bcolor)
 {
+    char buffer[16];
+    snprintf(buffer, sizeof(buffer), "Bank: %lu", (unsigned long)pot_funds);
+
+    lcd_draw_string(buffer,
+                     BETWEEN_BANK_FUNDS_STRING_COORD_X,
+                     BETWEEN_BANK_FUNDS_COORD_Y,
+                     fcolor, bcolor);
 }
 
 /**
@@ -107,4 +135,28 @@ void between_render_bank_funds(uint32_t pot_funds, uint16_t fcolor, uint16_t bco
  */
 void between_render_card(card_t *card, between_card_location_t location)
 {
+    if (card == NULL)
+    {
+        return;
+    }
+
+    switch (location)
+    {
+        case BETWEEN_CARD_LOCATION_LEFT:
+            card->center.x = BETWEEN_CARD_LEFT_COORD_X;
+            card->center.y = BETWEEN_CARD_LEFT_COORD_Y;
+            break;
+        case BETWEEN_CARD_LOCATION_CENTER:
+            card->center.x = BETWEEN_CARD_CENTER_COORD_X;
+            card->center.y = BETWEEN_CARD_CENTER_COORD_Y;
+            break;
+        case BETWEEN_CARD_LOCATION_RIGHT:
+            card->center.x = BETWEEN_CARD_RIGHT_COORD_X;
+            card->center.y = BETWEEN_CARD_RIGHT_COORD_Y;
+            break;
+        default:
+            return;
+    }
+
+    card_draw(card);
 }

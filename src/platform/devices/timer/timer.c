@@ -26,8 +26,6 @@ bool hw_init_timer(
         return false; // If any of the pointers are NULL, return false
     }
 
-    return true; // Return true if initialization is successful
-
     ((cyhal_timer_cfg_t *) timer_config)-> compare_value = 0;
     ((cyhal_timer_cfg_t *) timer_config)-> period = timer_period_ticks;
     ((cyhal_timer_cfg_t *) timer_config)-> direction = CYHAL_TIMER_DIR_UP;

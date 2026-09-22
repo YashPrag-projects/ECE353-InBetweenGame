@@ -27,7 +27,42 @@ extern cyhal_trng_t     trng_obj;
  */
 bool deck_init(deck_t *deck)
 {
-    return false;
+    if (deck == NULL)
+    {
+        return false;
+    }
+
+    static const card_suit_t suits[4] =
+    {
+        CARD_SUIT_HEART, CARD_SUIT_DIAMOND, CARD_SUIT_CLUB, CARD_SUIT_SPADE
+    };
+
+    static const card_rank_t ranks[13] =
+    {
+        CARD_RANK_2, CARD_RANK_3, CARD_RANK_4, CARD_RANK_5, CARD_RANK_6,
+        CARD_RANK_7, CARD_RANK_8, CARD_RANK_9, CARD_RANK_10, CARD_RANK_J,
+        CARD_RANK_Q, CARD_RANK_K, CARD_RANK_A
+    };
+
+    int index = 0;
+    for (int s = 0; s < 4; s++)
+    {
+        for (int r = 0; r < 13; r++)
+        {
+            deck->cards[index].suit         = suits[s];
+            deck->cards[index].rank         = ranks[r];
+            deck->cards[index].hidden       = false;
+            deck->cards[index].center.x     = 0;
+            deck->cards[index].center.y     = 0;
+            deck->cards[index].card_bcolor  = LCD_COLOR_WHITE;
+            deck->cards[index].border_color = LCD_COLOR_BLUE;
+            index++;
+        }
+    }
+
+    deck->card_index = 0;
+
+    return true;
 }
 
 
@@ -40,7 +75,18 @@ bool deck_init(deck_t *deck)
  */
 card_t * deck_next_card(deck_t *deck)
 {
-    card_t *next_card = NULL;
+    if (deck == NULL)
+    {
+        return NULL;
+    }
+
+    if (deck->card_index >= 52)
+    {
+        return NULL;
+    }
+
+    card_t *next_card = &deck->cards[deck->card_index];
+    deck->card_index++;
 
     return next_card;
 }

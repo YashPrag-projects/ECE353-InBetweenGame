@@ -21,14 +21,16 @@
  #define TICK_COUNT_MS_010 (1000000) // Number of ticks for 10ms
  #define TICK_COUNT_MS_050  5000000 // Number of ticks for 50ms
 
+ /* 50ms of stability required, sampled every 10ms -> 5 consecutive matching samples */
+ #define DEBOUNCE_STABLE_SAMPLES 5
+
 /******************************************************************************
  * Global variables                                                           
  ******************************************************************************/
 static char LESSON_NAME[] = "Exercise 04 -- Interrupts";
-void *timer_object_handle;
-void *timer_configuration_handle;
-static bool application_alert = {false};
-//static int count = 0;
+static cyhal_timer_t timer_object_handle;
+static cyhal_timer_cfg_t timer_configuration_handle;
+static volatile bool application_alert = false;
 
 /******************************************************************************
  * Function prototypes 
@@ -47,19 +49,14 @@ void  application_start(void)
     hw_init();
 
     int count = 0;
-    bool releaseBut = false;
 
     while(1)
     { 
-        if (application_alert == true && buttons_sw1_pressed() == true) {
-            cyhal_system_delay_ms(50);
-            if (application_alert == true && buttons_sw1_pressed() == true) {
-                count++;
-                application_alert = false;
-                printf("%d\n", count);
-            }
+        if (application_alert == true) {
+            count++;
+            printf("%d\n", count);
+            application_alert = false;
         }
-        
     };
 }
 
@@ -78,7 +75,7 @@ void  application_start(void)
         return;
     }
 
-    /* Initialize Buttons */
+    /* Initialize Buttons (SW1-SW3 GPIO pins) */
     hw_init_buttons();
 
     /* Initialize the RED LED */
@@ -89,32 +86,45 @@ void  application_start(void)
         printf("Failed to start timer\n\r");
         return;
     }
-    
-
  }
 
+ /**
+  * @brief
+  *  Fires every 10ms. Samples SW1's raw state, requires it to stay stable
+  *  for DEBOUNCE_STABLE_SAMPLES consecutive samples (50ms) before treating
+  *  it as the new debounced state, then flags a falling edge (released ->
+  *  pressed) on the debounced state's transition to true.
+  */
  void handler_timer(void *handler_arg, cyhal_timer_event_t event)
 {
-    if (buttons_sw1_pressed() == true && application_alert == false) {
-        
-        int count = 0;
-        
-        if ((event & CYHAL_TIMER_IRQ_TERMINAL_COUNT) == CYHAL_TIMER_IRQ_TERMINAL_COUNT) {
-            cyhal_system_delay_ms(50);
-            if (buttons_sw1_pressed() == true && application_alert == false) {
-                count++;
+    static bool last_state = false;
+    static int stable_count = 0;
+    static bool pressed_before = false;
 
-                if (count % 5 == 0) {
-                
+    /* handler_arg is not used in this exercise */
+    (void)handler_arg;
+
+    if (event == CYHAL_TIMER_IRQ_TERMINAL_COUNT) {
+
+        bool button_now = buttons_sw1_pressed();
+
+        if (button_now == last_state) {
+            stable_count = stable_count + 1;
+        } else {
+            stable_count = 0;
+        }
+
+        last_state = button_now;
+
+        if (stable_count == DEBOUNCE_STABLE_SAMPLES) {
+            if (button_now == true && pressed_before == false) {
                 application_alert = true;
-                /* toggle RED LED*/
-                BSP_PORT_RGB_RED-> OUT_INV = BSP_MASK_RGB_RED;
+                BSP_PORT_RGB_RED->OUT_INV = BSP_MASK_RGB_RED;
+                //printf("ISR: press detected\n\r");  /* temp debug line */
             }
-            }
-            
+            pressed_before = button_now;
         }
     }
-    
 }
 
 #endif
