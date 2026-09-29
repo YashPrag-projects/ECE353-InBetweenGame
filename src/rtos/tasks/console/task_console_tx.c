@@ -139,7 +139,7 @@ void task_console_printf(char *str_ptr, ...)
 
 
     /* Send the formatted data for transmission */
-    console_tx_send_data(buffer, length, true);
+    console_tx_send_data(buffer, length);
 
 }
 
