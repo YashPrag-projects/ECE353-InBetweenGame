@@ -7,7 +7,7 @@
 #include "bsp.h"
 
 /* Macro definitions for task parameters */
-#define TASK_STACK_SIZE      (5*configMINIMAL_STACK_SIZE)
+#define TASK_STACK_SIZE      (3*configMINIMAL_STACK_SIZE)
 #define TASK_PRIORITY        (tskIDLE_PRIORITY + 1)
 
 /******************************************************************************
@@ -118,28 +118,27 @@ static void rtos_register_gatekeeper_tasks(void)
 /******************************************************************************
  * The registration Application Tasks is done in this function.
  ******************************************************************************/
+static void create_task_checked(TaskFunction_t fn, const char *name,
+                                UBaseType_t prio, TaskHandle_t *handle)
+{
+    if (xTaskCreate(fn, name, TASK_STACK_SIZE, NULL, prio, handle) != pdPASS)
+    {
+        printf("FAILED to create task: %s\n", name);
+        while (1) { }
+    }
+}
+
 static void rtos_register_application_tasks(void)
 {
-    BaseType_t ok = pdPASS;
-    //printf("\n OVER HERE \nLOOK\n LOOK\n LOOK\n LOOK \n\n BEFORE GOOD");
+    create_task_checked(rtos_application_task_rgb_red_on,    "LED Red On",    TASK_PRIORITY, &TaskHandle_Red_ON);
+    create_task_checked(rtos_application_task_rgb_red_off,   "LED Red Off",   TASK_PRIORITY, &TaskHandle_Red_OFF);
+    create_task_checked(rtos_application_task_rgb_green_on,  "LED Green On",  TASK_PRIORITY, &TaskHandle_Green_ON);
+    create_task_checked(rtos_application_task_rgb_green_off, "LED Green Off", TASK_PRIORITY, &TaskHandle_Green_OFF);
+    create_task_checked(rtos_application_task_rgb_blue_on,   "LED Blue On",   TASK_PRIORITY, &TaskHandle_Blue_ON);
+    create_task_checked(rtos_application_task_rgb_blue_off,  "LED Blue Off",  TASK_PRIORITY, &TaskHandle_Blue_OFF);
+    create_task_checked(rtos_application_task_button_monitoring, "Button Monitor", TASK_PRIORITY, NULL);
 
-    ok &= xTaskCreate(rtos_application_task_rgb_red_on,    "LED Red On",    TASK_STACK_SIZE, NULL, TASK_PRIORITY, &TaskHandle_Red_ON);
-    ok &= xTaskCreate(rtos_application_task_rgb_red_off,   "LED Red Off",   TASK_STACK_SIZE, NULL, TASK_PRIORITY, &TaskHandle_Red_OFF);
-    ok &= xTaskCreate(rtos_application_task_rgb_green_on,  "LED Green On",  TASK_STACK_SIZE, NULL, TASK_PRIORITY, &TaskHandle_Green_ON);
-    ok &= xTaskCreate(rtos_application_task_rgb_green_off, "LED Green Off", TASK_STACK_SIZE, NULL, TASK_PRIORITY, &TaskHandle_Green_OFF);
-    ok &= xTaskCreate(rtos_application_task_rgb_blue_on,   "LED Blue On",   TASK_STACK_SIZE, NULL, TASK_PRIORITY, &TaskHandle_Blue_ON);
-    ok &= xTaskCreate(rtos_application_task_rgb_blue_off,  "LED Blue Off",  TASK_STACK_SIZE, NULL, TASK_PRIORITY, &TaskHandle_Blue_OFF);
-    ok &= xTaskCreate(rtos_application_task_button_monitoring, "Button Monitor", TASK_STACK_SIZE, NULL, TASK_PRIORITY + 1, NULL);
-
-    //printf("\n\n AFTER GOOD \nOVER HERE \nLOOK\n LOOK\n LOOK\n LOOK\n\n\n\n");
-
-    if (ok != pdPASS)
-    {
-        printf("Task creation FAILED\n");
-        while (1) { }
-    } else {
-        printf("Tasks were created you're good");
-    }
+    printf("All tasks created\n");
 }
 
 /******************************************************************************
@@ -227,9 +226,7 @@ static void rtos_application_task_rgb_green_off(void *arg) {
     }
 }
 
-static void rtos_application_task_button_monitoring(void *arg) {
-    printf("Entering button monitoring");
-    
+static void rtos_application_task_button_monitoring(void *arg) {    
     bool prev_sw1 = false;
     bool prev_sw2 = false;
     bool prev_sw3 = false;
@@ -252,12 +249,18 @@ static void rtos_application_task_button_monitoring(void *arg) {
         } else {
             if (sw1 && !prev_sw1) {
                 xTaskNotifyGive(TaskHandle_Red_ON);
+                cyhal_gpio_write(BSP_PIN_RGB_BLUE, false);
+                cyhal_gpio_write(BSP_PIN_RGB_GREEN, false);
             }
             if (sw2 && !prev_sw2) {
                 xTaskNotifyGive(TaskHandle_Green_ON);
+                cyhal_gpio_write(BSP_PIN_RGB_BLUE, false);
+                cyhal_gpio_write(BSP_PIN_RGB_RED, false);
             }
             if (sw3 && !prev_sw3) {
                 xTaskNotifyGive(TaskHandle_Blue_ON);
+                cyhal_gpio_write(BSP_PIN_RGB_RED, false);
+                cyhal_gpio_write(BSP_PIN_RGB_GREEN, false);
             }
         }
 
