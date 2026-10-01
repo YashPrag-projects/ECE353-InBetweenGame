@@ -4,6 +4,7 @@
 #if (LESSON_NUMBER == 6) && (LESSON_TYPE == EXERCISE)
 #include "rtos_common.h"
 #include "rtos_tasks.h"
+#include "bsp.h"
 
 /* Macro definitions for task parameters */
 #define TASK_STACK_SIZE      (5*configMINIMAL_STACK_SIZE)
@@ -56,6 +57,11 @@ void  application_start(void)
  ******************************************************************************/
 static void hw_init(void)
 {
+    hw_init_rgb_led_gpio();
+    
+    cyhal_gpio_write(BSP_PIN_RGB_RED, false);
+    cyhal_gpio_write(BSP_PIN_RGB_BLUE, false);
+    cyhal_gpio_write(BSP_PIN_RGB_GREEN, false);
 }
 
 /******************************************************************************
@@ -85,6 +91,11 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    if (!register_task_console()) {
+        // Handle error
+        printf("Failed to register console task\n");
+        while(1);
+    }
 }
 
 /******************************************************************************

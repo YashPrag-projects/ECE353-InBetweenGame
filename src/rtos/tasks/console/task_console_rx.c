@@ -28,6 +28,7 @@
 TaskHandle_t TaskHandle_Console_Rx;
 
 /* Allocate storage for double buffers */
+volatile console_buffer_t Console_Buffer_A = { .index = 0 };
 
 /* Pointers to the buffers used for double buffering */
 
@@ -38,6 +39,34 @@ TaskHandle_t TaskHandle_Console_Rx;
  */
 __STATIC_INLINE void console_event_rx_data_basic(void)
 {
+    uint8_t data;
+
+    // Read in char from uart and store it in buffer
+    cyhal_uart_getc(&cy_retarget_io_uart_obj, &data, 0);
+
+    //Echo the char back to console
+    cyhal_uart_putc(&cy_retarget_io_uart_obj, data);
+
+    // Check fofr non-newline chars
+    if (data != '\n' && data != '\r') {
+        //Store hte char in buffer
+        Console_Buffer_A.data[Console_Buffer_A.index] = data;
+
+        // Increment index
+        Console_Buffer_A.index++;
+    } else {
+        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+        // Null terminate the string
+        Console_Buffer_A.data[Console_Buffer_A.index] = '\0';
+
+        // Notify hte console task
+        vTaskNotifyGiveFromISR(TaskHandle_Console_Rx, &xHigherPriorityTaskWoken);
+
+        // If xHigherPrioirty task woken was set to true we shoudl yield to the 
+        // scheduler ot ensure hte ocnsole task runs immediately after the ISR
+        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+    }
 }
 
 /**
@@ -57,11 +86,7 @@ __STATIC_INLINE void console_event_rx_data_double_buffered(void)
  */
 void console_event_rx_data(void)
 {
-    #if defined(ENABLE_CONSOLE_RX_DOUBLE_BUFFERING)
-    console_event_rx_data_double_buffered();
-    #else
     console_event_rx_data_basic();
-    #endif
 }
 
 /**
@@ -79,6 +104,31 @@ void task_console_rx(void *param)
     (void)param; // Unused parameter
     while (1)
     {
+        /* Wait for a task notif from the ISR */
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+        /* Print out hte received command */
+        //printf("\n\r\t *** Received command: %s\r\n", Console_Buffer_A.data);
+        
+
+        if (strcmp("RED_ON", Console_Buffer_A.data) == 0) {
+            cyhal_gpio_write(BSP_PIN_RGB_RED, true);
+        } else if (strcmp("RED_OFF", Console_Buffer_A.data) == 0) {
+            cyhal_gpio_write(BSP_PIN_RGB_RED, false);
+        } else if (strcmp("BLUE_ON", Console_Buffer_A.data) == 0) {
+            cyhal_gpio_write(BSP_PIN_RGB_BLUE, true);
+        } else if (strcmp("BLUE_OFF", Console_Buffer_A.data) == 0) {
+            cyhal_gpio_write(BSP_PIN_RGB_BLUE, false);
+        } else if (strcmp("GREEN_ON", Console_Buffer_A.data) == 0) {
+            cyhal_gpio_write(BSP_PIN_RGB_GREEN, true);
+        } else if (strcmp("GREEN_OFF", Console_Buffer_A.data) == 0) {
+            cyhal_gpio_write(BSP_PIN_RGB_GREEN, false);
+        } else {
+            printf("\n\r\t *** Error: Command not recognized *** \r\n");
+        }
+
+        /*Reset the index to 0 */
+        Console_Buffer_A.index = 0;
     }
 }
 
@@ -90,6 +140,22 @@ void task_console_rx(void *param)
  */
 bool task_console_resources_init_rx(void)
 {
+    BaseType_t status = pdPASS;
+
+    /* Create the RX Console Task */
+    status = xTaskCreate(
+        task_console_rx,
+        "Console_Rx",
+        TASK_CONSOLE_STACK_SIZE,
+        NULL,
+        TASK_CONSOLE_PRIORITY,
+        &TaskHandle_Console_Rx
+    );
+
+    if (status != pdPASS) {
+        return false;
+    }
+
     return true;
 }
 #endif /* ECE353_FREERTOS */
