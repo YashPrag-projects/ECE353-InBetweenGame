@@ -20,12 +20,27 @@
 /*****************************************************************************/
 /* Global variables                                                          */
 /*****************************************************************************/
+static cyhal_pwm_t Buzzer_PWM;
+static uint16_t Buzzer_Frequency = 2500; // Default freq of 2.5 kHz
 
 /*****************************************************************************/
 /* Function Definitions                                                      */
 /*****************************************************************************/
 bool hw_init_buzzer(void)
 {
+    cy_rslt_t result;
+
+    /* Init the PWM for the buzzer pin */
+    result = cyhal_pwm_init(&Buzzer_PWM, BSP_PIN_BUZZER, NULL);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    result = cyhal_pwm_set_duty_cycle(&Buzzer_PWM, BUZZER_DUTY_CYCLE, Buzzer_Frequency);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
     return true;
 }   
 
@@ -35,7 +50,8 @@ bool hw_init_buzzer(void)
  */
 bool buzzer_on(void)
 {
-    return true;
+    cy_rslt_t result = cyhal_pwm_start(&Buzzer_PWM);
+    return (result == CY_RSLT_SUCCESS);
 }
 
 /**
@@ -44,7 +60,8 @@ bool buzzer_on(void)
  */
 bool buzzer_off(void)
 {
-    return true;
+    cy_rslt_t result = cyhal_pwm_stop(&Buzzer_PWM);
+    return (result == CY_RSLT_SUCCESS);
 }
 
 /**
@@ -54,5 +71,13 @@ bool buzzer_off(void)
  */
 bool buzzer_set_frequency(uint32_t frequency)
 {
+    Buzzer_Frequency = frequency;
+
+    // Set the duty cycle with hte new freq
+    cy_rslt_t result = cyhal_pwm_set_duty_cycle(&Buzzer_PWM, BUZZER_DUTY_CYCLE, Buzzer_Frequency);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
     return true;
 }   

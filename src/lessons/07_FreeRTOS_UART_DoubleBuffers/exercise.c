@@ -2,6 +2,7 @@
 #include "lesson_config.h"
 
 #if (LESSON_NUMBER == 7) && (LESSON_TYPE == EXERCISE)
+
 #include "rtos_common.h"
 #include "rtos_tasks.h"
 
@@ -56,6 +57,11 @@ void  application_start(void)
  ******************************************************************************/
 static void hw_init(void)
 {
+    hw_init_rgb_led_gpio();
+
+    hw_init_buzzer();
+
+    hw_init_buttons();
 }
 
 /******************************************************************************
@@ -85,6 +91,11 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    if(!register_task_console()) {
+        // Handle error
+        printf("Failed to register console task\n");
+        while(1);
+    }
 }
 
 /******************************************************************************

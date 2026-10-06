@@ -57,7 +57,9 @@ void  application_start(void)
 static void hw_init(void)
 {
     /* Console UART, SPI, and I2C Interfaces have already been initialized as part of the UW BSP initialization */
+    hw_init_rgb_led_gpio();
 
+    hw_init_buzzer();
 }
 
 /******************************************************************************

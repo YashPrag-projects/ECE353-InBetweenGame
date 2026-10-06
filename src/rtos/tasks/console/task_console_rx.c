@@ -29,8 +29,11 @@ TaskHandle_t TaskHandle_Console_Rx;
 
 /* Allocate storage for double buffers */
 volatile console_buffer_t Console_Buffer_A = { .index = 0 };
+volatile console_buffer_t Console_Buffer_B = { .index = 0 };
 
 /* Pointers to the buffers used for double buffering */
+volatile console_buffer_t *Console_Buffer_Produce = &Console_Buffer_A;
+volatile console_buffer_t *Console_Buffer_Consume = &Console_Buffer_B;
 
 /**
  * @brief Console event handler for the UART. This function is called when the UART receives data.
@@ -76,6 +79,42 @@ __STATIC_INLINE void console_event_rx_data_basic(void)
  */
 __STATIC_INLINE void console_event_rx_data_double_buffered(void)
 {
+    uint8_t data;
+
+    // Read in the char from the UART and store it in hte buffer
+    cyhal_uart_getc(&cy_retarget_io_uart_obj, &data, 0);
+
+    // Echo the char back to the console
+    cyhal_uart_putc(&cy_retarget_io_uart_obj, data);
+
+    // Check for non-newline chars
+    if (data != '\n' && data != '\r') {
+        //Store hte char in buffer
+        Console_Buffer_Produce->data[Console_Buffer_Produce->index] = data;
+
+        // Increment index
+        Console_Buffer_Produce->index++;
+    } else {
+        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+
+        // Null terminate the string
+        Console_Buffer_Produce->data[Console_Buffer_Produce->index] = '\0';
+
+        // Swap the buffers
+        volatile console_buffer_t *temp = Console_Buffer_Produce;
+        Console_Buffer_Produce = Console_Buffer_Consume;
+        Console_Buffer_Consume = temp;
+
+        // Set hte index of the new producer buffer to 0
+        Console_Buffer_Produce->index = 0;
+
+        // Notify hte console task
+        vTaskNotifyGiveFromISR(TaskHandle_Console_Rx, &xHigherPriorityTaskWoken);
+
+        // If xHigherPrioirty task woken was set to true we shoudl yield to the 
+        // scheduler ot ensure hte ocnsole task runs immediately after the ISR
+        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+    }
 }
 
 
@@ -86,7 +125,8 @@ __STATIC_INLINE void console_event_rx_data_double_buffered(void)
  */
 void console_event_rx_data(void)
 {
-    console_event_rx_data_basic();
+    //console_event_rx_data_basic();
+    console_event_rx_data_double_buffered();
 }
 
 /**
@@ -109,22 +149,51 @@ void task_console_rx(void *param)
 
         /* Print out hte received command */
         //printf("\n\r\t *** Received command: %s\r\n", Console_Buffer_A.data);
-        
 
-        if (strcmp("RED_ON", Console_Buffer_A.data) == 0) {
+        if (strcmp(Console_Buffer_Consume->data, "RED_ON") == 0) {
             cyhal_gpio_write(BSP_PIN_RGB_RED, true);
-        } else if (strcmp("RED_OFF", Console_Buffer_A.data) == 0) {
+            printf("Red LED turned ON\n");
+        } else if (strcmp(Console_Buffer_Consume->data, "RED_OFF") == 0) {
             cyhal_gpio_write(BSP_PIN_RGB_RED, false);
-        } else if (strcmp("BLUE_ON", Console_Buffer_A.data) == 0) {
+            printf("Red LED turned ON\n");
+        } else if (strcmp("BLUE_ON", Console_Buffer_Consume->data) == 0) {
             cyhal_gpio_write(BSP_PIN_RGB_BLUE, true);
-        } else if (strcmp("BLUE_OFF", Console_Buffer_A.data) == 0) {
+            printf("Blue LED turned ON\n");
+        } else if (strcmp("BLUE_OFF", Console_Buffer_Consume->data) == 0) {
             cyhal_gpio_write(BSP_PIN_RGB_BLUE, false);
-        } else if (strcmp("GREEN_ON", Console_Buffer_A.data) == 0) {
+            printf("Blue LED turned OFF\n");
+        } else if (strcmp("GREEN_ON", Console_Buffer_Consume->data) == 0) {
             cyhal_gpio_write(BSP_PIN_RGB_GREEN, true);
-        } else if (strcmp("GREEN_OFF", Console_Buffer_A.data) == 0) {
+            printf("Green LED turned ON\n");
+        } else if (strcmp("GREEN_OFF", Console_Buffer_Consume->data) == 0) {
             cyhal_gpio_write(BSP_PIN_RGB_GREEN, false);
+            printf("Green LED turned OFF\n");
+        } else if (strcmp(Console_Buffer_Consume->data, "BUZZER_ON") == 0) {
+            buzzer_on();
+            printf("Buzzer turned ON\n");
+        } else if (strcmp(Console_Buffer_Consume->data, "BUZZER_OFF") == 0) {
+            buzzer_off();
+            printf("Buzzer turned OFF\n");
+        } else if (strcmp(Console_Buffer_Consume->data, "SW1") == 0) {
+            if (buttons_sw1_pressed()) {
+                printf("SW1 State: ON\n");
+            } else {
+                printf("SW1 State: OFF\n");
+            }
+        } else if (strcmp(Console_Buffer_Consume->data, "SW2") == 0) {
+            if (buttons_sw2_pressed()) {
+                printf("SW2 State: ON\n");
+            } else {
+                printf("SW2 State: OFF\n");
+            }
+        } else if (strcmp(Console_Buffer_Consume->data, "SW3") == 0) {
+            if (buttons_sw3_pressed()) {
+                printf("SW3 State: ON\n");
+            } else {
+                printf("SW3 State: OFF\n");
+            }
         } else {
-            printf("\n\r\t *** Error: Command not recognized *** \r\n");
+            printf("\n\r\t *** Unknown Command: %s *** \r\n", Console_Buffer_Consume->data);
         }
 
         /*Reset the index to 0 */
