@@ -115,6 +115,11 @@ static void rtos_init_event_groups(void)
 static void rtos_register_gatekeeper_tasks(void)
 {
     /* Create the Console Tasks */
+    if(!register_task_console()) {
+        // Handle error
+        printf("Failed to register console task\n");
+        while(1);
+    }
 }
 
 /******************************************************************************
@@ -123,6 +128,14 @@ static void rtos_register_gatekeeper_tasks(void)
 static void rtos_register_application_tasks(void)
 {
     /* Create the Application Tasks */
+    xTaskCreate(
+        task_application_cb_test,
+        "CBTest",
+        TASK_CB_TEST_STACK_SIZE,
+        NULL,
+        TASK_CB_TEST_PRIORITY,
+        NULL
+    );
 }
 
 

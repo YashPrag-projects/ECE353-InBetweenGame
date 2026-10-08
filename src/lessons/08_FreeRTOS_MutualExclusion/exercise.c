@@ -34,6 +34,8 @@ static circular_buffer_t circular_buffer = {.produce_count = 0, .consume_count =
 
 static SemaphoreHandle_t circular_buffer_mutex;
 
+//extern cyhal_uart_t cy_retarget_io_uart_obj;
+
 /******************************************************************************
  * Function prototypes 
  ******************************************************************************/
@@ -45,6 +47,9 @@ static void rtos_init_event_groups(void);
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
 
+static void task_application_sw1(void *arg);
+static void task_application_sw2(void *arg);
+static void task_application_print_msg(void *arg);
 
 /******************************************************************************
  * Used to initialize and start the system
@@ -124,6 +129,11 @@ static void rtos_init_event_groups(void)
 static void rtos_register_gatekeeper_tasks(void)
 {
     /* Create the Console Tasks */
+    if(!register_task_console()) {
+        // Handle error
+        printf("Failed to register console task\n");
+        while(1);
+    }
 }
 
 /******************************************************************************
@@ -131,7 +141,80 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(task_application_sw1, "SW1 Pressed", TASK_SW1_STACK_SIZE, NULL, TASK_SW1_PRIORITY, NULL);
+    xTaskCreate(task_application_sw2, "SW2 Pressed", TASK_SW2_STACK_SIZE, NULL, TASK_SW2_PRIORITY, NULL);
+    xTaskCreate(task_application_print_msg, "Print MSG", TASK_PRINT_MSG_STACK_SIZE, NULL, TASK_PRINT_MSG_PRIORITY, NULL);
 }
 
+static void task_application_sw1(void *arg) {
+    while (1) {
+        if (!buttons_sw1_pressed()) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+            continue;
+        }
+
+        xSemaphoreTake(circular_buffer_mutex, portMAX_DELAY);
+        for (int i = 0; i < 10; i++) {
+            while (circular_buffer_add(&circular_buffer, 'A') != CB_SUCCESS) {
+                vTaskDelay(pdMS_TO_TICKS(10));
+            }
+            for (volatile int j = 0; j < 1000000; j++) {
+                // Busy wait to simnulate more processing time
+            }
+        }
+
+        while (circular_buffer_add(&circular_buffer, '\n') != CB_SUCCESS) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+
+        while (circular_buffer_add(&circular_buffer, '\r') != CB_SUCCESS) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        xSemaphoreGive(circular_buffer_mutex);
+    }
+}
+
+static void task_application_sw2(void *arg) {
+    while (1) {
+        if (!buttons_sw2_pressed()) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+            continue;
+        }
+
+        xSemaphoreTake(circular_buffer_mutex, portMAX_DELAY);
+        for (int i = 0; i < 10; i++) {
+            while (circular_buffer_add(&circular_buffer, 'B') != CB_SUCCESS) {
+                vTaskDelay(pdMS_TO_TICKS(10));
+            }
+            for (volatile int j = 0; j < 1000000; j++) {
+                // Busy wait to simnulate more processing time
+            }
+        }
+
+        while (circular_buffer_add(&circular_buffer, '\n') != CB_SUCCESS) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+
+        while (circular_buffer_add(&circular_buffer, '\r') != CB_SUCCESS) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        xSemaphoreGive(circular_buffer_mutex);
+    }
+}
+
+static void task_application_print_msg(void *arg){
+    char c;
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(1));
+        
+        xSemaphoreTake(circular_buffer_mutex, portMAX_DELAY);
+        cb_status_t status = circular_buffer_remove(&circular_buffer, &c);
+        xSemaphoreGive(circular_buffer_mutex);
+        if (status == CB_SUCCESS) {
+            cyhal_uart_putc(&cy_retarget_io_uart_obj, (uint32_t)c);
+        }
+    }
+    
+}
 
 #endif
