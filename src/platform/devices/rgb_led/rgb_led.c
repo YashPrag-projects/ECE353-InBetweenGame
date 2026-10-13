@@ -30,6 +30,9 @@
  * is very similar to the initilization of the buzzer.  Or you can also look
  * at the PSoC6 documentation for the TCPWM driver.  
  */
+static cyhal_pwm_t Red_LED_PWM;
+static cyhal_pwm_t Blue_LED_PWM;
+static cyhal_pwm_t Green_LED_PWM;
 
 /*****************************************************************************/
 /* RGB LED Function Definitions                                              */
@@ -75,6 +78,41 @@ bool hw_init_rgb_led_gpio(void)
  */
 bool hw_init_rgb_led_pwm(void)
 {
+    cy_rslt_t result;
+
+    /* Init the PWM for the red pin */
+    result = cyhal_pwm_init(&Red_LED_PWM, BSP_PIN_RGB_RED, NULL);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    result = cyhal_pwm_set_duty_cycle(&Red_LED_PWM, RGB_DEFAULT_DUTY_CYCLE, RGB_PWM_FREQUENCY);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    /* Init the PWM for the blue pin */
+    result = cyhal_pwm_init(&Blue_LED_PWM, BSP_PIN_RGB_BLUE, NULL);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    result = cyhal_pwm_set_duty_cycle(&Blue_LED_PWM, RGB_DEFAULT_DUTY_CYCLE, RGB_PWM_FREQUENCY);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    /* Init the PWM for the green pin */
+    result = cyhal_pwm_init(&Green_LED_PWM, BSP_PIN_RGB_GREEN, NULL);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
+    result = cyhal_pwm_set_duty_cycle(&Green_LED_PWM, RGB_DEFAULT_DUTY_CYCLE, RGB_PWM_FREQUENCY);
+    if (result != CY_RSLT_SUCCESS) {
+        return false;
+    }
+
     return true;
 }
 
@@ -91,5 +129,27 @@ bool rgb_set_color(
     float duty_cycle
 )
 {
-    return true;
+    
+    if ((duty_cycle - 1) < RGB_MIN_DUTY_CYCLE || duty_cycle > RGB_MAX_DUTY_CYCLE) {
+        return false;
+    }
+
+    bool result = false;
+    
+    if (color == RGB_LED_RED) {
+        cyhal_gpio_write(BSP_PIN_RGB_RED, 1);
+        result = cyhal_pwm_set_duty_cycle(&Red_LED_PWM, duty_cycle, RGB_PWM_FREQUENCY);
+    }
+
+    if (color == RGB_LED_BLUE) {
+        cyhal_gpio_write(BSP_PIN_RGB_BLUE, 1);
+        result = cyhal_pwm_set_duty_cycle(&Blue_LED_PWM, duty_cycle, RGB_PWM_FREQUENCY);
+    }
+
+    if (color == RGB_LED_GREEN) {
+        cyhal_gpio_write(BSP_PIN_RGB_GREEN, 1);
+        result = cyhal_pwm_set_duty_cycle(&Green_LED_PWM, duty_cycle, RGB_PWM_FREQUENCY);
+    }
+
+    return result;
 }
