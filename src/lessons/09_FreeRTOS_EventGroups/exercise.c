@@ -64,7 +64,7 @@ static void hw_init(void)
 {
     hw_init_buttons();
 
-    hw_init_rgb_led_gpio();
+    //hw_init_rgb_led_gpio();
 
     hw_init_rgb_led_pwm();
 }

@@ -129,27 +129,26 @@ bool rgb_set_color(
     float duty_cycle
 )
 {
-    
-    if ((duty_cycle - 1) < RGB_MIN_DUTY_CYCLE || duty_cycle > RGB_MAX_DUTY_CYCLE) {
-        return false;
-    }
 
     bool result = false;
     
     if (color == RGB_LED_RED) {
         cyhal_gpio_write(BSP_PIN_RGB_RED, 1);
+        cyhal_pwm_start(&Red_LED_PWM);
         result = cyhal_pwm_set_duty_cycle(&Red_LED_PWM, duty_cycle, RGB_PWM_FREQUENCY);
     }
 
     if (color == RGB_LED_BLUE) {
         cyhal_gpio_write(BSP_PIN_RGB_BLUE, 1);
+        cyhal_pwm_start(&Blue_LED_PWM);
         result = cyhal_pwm_set_duty_cycle(&Blue_LED_PWM, duty_cycle, RGB_PWM_FREQUENCY);
     }
 
     if (color == RGB_LED_GREEN) {
         cyhal_gpio_write(BSP_PIN_RGB_GREEN, 1);
+        cyhal_pwm_start(&Green_LED_PWM);
         result = cyhal_pwm_set_duty_cycle(&Green_LED_PWM, duty_cycle, RGB_PWM_FREQUENCY);
     }
 
-    return result;
+    return true;
 }
