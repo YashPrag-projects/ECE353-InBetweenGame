@@ -9,8 +9,11 @@
  * 
  */
  #include "task_console.h"
+ #include "rtos_common.h"
+ #include "rtos_tasks.h"
 
 #if defined(ENABLE_FREERTOS_ECE353)
+
 
 /**
  * @brief
@@ -26,8 +29,12 @@
  */
 
 /* Global Variables */
+static circular_buffer_t circular_buffer = {.produce_count = 0, .consume_count = 0, .data = {0}};
+
+static SemaphoreHandle_t circular_buffer_mutex;
 
 /* Task handle for task_console_tx */
+TaskHandle_t TaskHandle_Console_Tx;
 
 /* circular buffer used for transmission */
 
@@ -47,6 +54,37 @@ static void console_tx_send_data(char *buffer, uint32_t length)
      * without being interrupted by another task that might modify the buffer.  To do so, we will 
      * take a mutex before adding data to the buffer.
      */
+    xSemaphoreTake(circular_buffer_mutex, portMAX_DELAY);
+
+    int restLength = length;
+    
+    for (int i = 0; i < length; i++) {
+        while (circular_buffer_add(&circular_buffer, *buffer) != CB_SUCCESS) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+        restLength = i;
+    }
+
+    restLength = length - restLength;
+
+    cyhal_uart_enable_event(&cy_retarget_io_uart_obj, CYHAL_UART_IRQ_TX_EMPTY, INT_PRIORITY_CONSOLE, true);
+
+   EventBits_t uxBits = xEventGroupWaitBits(
+            RTOS_EventGroup,                                                                // EventGroup Handle
+            RTOS_EVENT_CIRCULAR_FULL,    // Bits ot wait for
+            pdTRUE,                                                                     // Clear bits on exit
+            pdFALSE,                                                               // Wait for all bits
+            portMAX_DELAY                                                              // Wait indefinitely
+        );
+    
+    for (int i = 0; i < restLength; i++) {
+        bool thing = (uxBits & RTOS_EVENT_SW1_PRESSED) == RTOS_EVENT_SW1_PRESSED;
+        while (circular_buffer_add(&circular_buffer, *buffer) != CB_SUCCESS && thing) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+    
+    
 }
 
 /**
@@ -57,6 +95,28 @@ static void console_tx_send_data(char *buffer, uint32_t length)
  */
 void console_event_tx_data(void)
 {
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+    bool buffer_was_full = circular_buffer_full(&Circular_Buffer_Tx);
+
+    char c;
+
+    xSemaphoreTake(circular_buffer_mutex, portMAX_DELAY);
+    if (circular_buffer_remove(&circular_buffer, &c) == CB_SUCCESS) {
+        cyhal_uart_putc(&cy_retarget_io_uart_obj, c);
+
+        if (buffer_was_full) {
+            xEventGroupSetBits(RTOS_EventGroup, RTOS_EVENT_CIRCULAR_FULL);
+
+            vTaskNotifyGiveFromISR(TaskHandle_Console_Tx, &xHigherPriorityTaskWoken);
+
+            portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+        }
+    } else {
+        cyhal_uart_enable_event(&cy_retarget_io_uart_obj, CYHAL_UART_IRQ_TX_EMPTY, INT_PRIORITY_CONSOLE, false);
+    }
+    xSemaphoreGive(circular_buffer_mutex);
+
+
 }
 
 
@@ -74,6 +134,17 @@ void console_event_tx_data(void)
  */
 bool task_console_resources_init_tx(void)
 {
+    circular_buffer_mutex = xSemaphoreCreateMutex();
+
+    if(circular_buffer_mutex == NULL)
+    {
+        /* The mutex was not created successfully.  Loop indefinitely */
+        while(1);
+    }
+
+    /* Give the circular buffer mutex */
+    xSemaphoreGive(circular_buffer_mutex);
+
     return true; // Resources initialized successfully
 }
 

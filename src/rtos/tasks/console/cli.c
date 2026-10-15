@@ -18,6 +18,13 @@
   * Define the command handlers for each CLI command 
   ****************************************************************************/
  void cli_red(char *duty_cycle);
+ void cli_green(char *duty_cycle);
+ void cli_blue(char *duty_cycle);
+void cli_buzzer(char *frequency);
+ void cli_sw1(void);
+ void cli_sw2(void);
+ void cli_sw3(void);
+ void cli_lcd(uint16_t x_pos, uint16_t y_pos, char *msg);
 
  /****************************************************************************
   * Array of CLI commands
@@ -102,6 +109,93 @@
     }
 
      rgb_set_color(RGB_LED_RED, value);
+ }
+
+ void cli_green(char *duty_cycle)
+ {
+    float value = get_duty_cycle_from_string(duty_cycle);
+
+    if (value < 0.0f) {
+        task_console_printf("Invalid duty cycle value: %s\n", duty_cycle);
+        return;
+    }
+
+     rgb_set_color(RGB_LED_GREEN, value);
+ }
+
+ void cli_blue(char *duty_cycle)
+ {
+    float value = get_duty_cycle_from_string(duty_cycle);
+
+    if (value < 0.0f) {
+        task_console_printf("Invalid duty cycle value: %s\n", duty_cycle);
+        return;
+    }
+
+     rgb_set_color(RGB_LED_BLUE, value);
+ }
+
+ void cli_buzzer(char *frequency)
+ {
+    float value = get_duty_cycle_from_string(frequency);
+
+    if (value < 0.0f) {
+        task_console_printf("Invalid frequency value: %s\n", frequency);
+        return;
+    }
+
+    buzzer_set_frequency(value);
+ }
+
+ void cli_sw1(void)
+ {
+    if (buttons_sw1_pressed()) {
+        printf("SW1 is Pressed!");
+    } else {
+        printf("SW1 is NOT Pressed!");
+    }
+    
+ }
+
+ void cli_sw2(void)
+ {
+    if (buttons_sw2_pressed()) {
+        printf("SW2 is Pressed!");
+    } else {
+        printf("SW2 is NOT Pressed!");
+    }
+ }
+
+ void cli_sw3(void)
+ {
+    if (buttons_sw3_pressed()) {
+        printf("SW3 is Pressed!");
+    } else {
+        printf("SW3 is NOT Pressed!");
+    }
+ }
+
+ void cli_lcd(uint16_t x_pos, uint16_t y_pos, char* msg)
+ {
+
+    if (x_pos < 0) {
+        task_console_printf("Invalid X position value: %s\n", x_pos);
+        return;
+    }
+
+    if (y_pos < 0) {
+        task_console_printf("Invalid Y position value: %s\n", y_pos);
+        return;
+    } 
+
+    if (msg == NULL) {
+        task_console_printf("Invalid message as it is null");
+        return;
+    } 
+
+    lcd_draw_string(msg, x_pos, y_pos, 0xFFF0, 0x0000);
+
+    
  }
 
  /****************************************************************************
