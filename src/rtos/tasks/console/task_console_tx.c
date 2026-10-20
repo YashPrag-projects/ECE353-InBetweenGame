@@ -54,37 +54,27 @@ static void console_tx_send_data(char *buffer, uint32_t length)
      * without being interrupted by another task that might modify the buffer.  To do so, we will 
      * take a mutex before adding data to the buffer.
      */
+    uint32_t sent = 0;
+
     xSemaphoreTake(circular_buffer_mutex, portMAX_DELAY);
 
-    int restLength = length;
-    
-    for (int i = 0; i < length; i++) {
-        while (circular_buffer_add(&circular_buffer, *buffer) != CB_SUCCESS) {
-            vTaskDelay(pdMS_TO_TICKS(10));
-        }
-        restLength = i;
-    }
+    xEventGroupClearBits(RTOS_EventGroup, RTOS_EVENT_CIRCULAR_FULL);
 
-    restLength = length - restLength;
+    while (sent < length && circular_buffer_add(&circular_buffer, buffer[sent]) == CB_SUCCESS) {
+        sent++;
+    }
 
     cyhal_uart_enable_event(&cy_retarget_io_uart_obj, CYHAL_UART_IRQ_TX_EMPTY, INT_PRIORITY_CONSOLE, true);
 
-   EventBits_t uxBits = xEventGroupWaitBits(
-            RTOS_EventGroup,                                                                // EventGroup Handle
-            RTOS_EVENT_CIRCULAR_FULL,    // Bits ot wait for
-            pdTRUE,                                                                     // Clear bits on exit
-            pdFALSE,                                                               // Wait for all bits
-            portMAX_DELAY                                                              // Wait indefinitely
-        );
-    
-    for (int i = 0; i < restLength; i++) {
-        bool thing = (uxBits & RTOS_EVENT_SW1_PRESSED) == RTOS_EVENT_SW1_PRESSED;
-        while (circular_buffer_add(&circular_buffer, *buffer) != CB_SUCCESS && thing) {
-            vTaskDelay(pdMS_TO_TICKS(10));
+    while (sent < length) {
+        xEventGroupWaitBits(RTOS_EventGroup, RTOS_EVENT_CIRCULAR_FULL, pdTRUE, pdFALSE, portMAX_DELAY);
+
+        while (sent < length && circular_buffer_add(&circular_buffer, buffer[sent]) == CB_SUCCESS) {
+                sent++;
         }
     }
-    
-    
+
+    xSemaphoreGive(circular_buffer_mutex);
 }
 
 /**
@@ -96,27 +86,20 @@ static void console_tx_send_data(char *buffer, uint32_t length)
 void console_event_tx_data(void)
 {
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    bool buffer_was_full = circular_buffer_full(&Circular_Buffer_Tx);
-
+    bool buffer_was_full = circular_buffer_full(&circular_buffer);
     char c;
 
-    xSemaphoreTake(circular_buffer_mutex, portMAX_DELAY);
     if (circular_buffer_remove(&circular_buffer, &c) == CB_SUCCESS) {
         cyhal_uart_putc(&cy_retarget_io_uart_obj, c);
 
         if (buffer_was_full) {
-            xEventGroupSetBits(RTOS_EventGroup, RTOS_EVENT_CIRCULAR_FULL);
-
-            vTaskNotifyGiveFromISR(TaskHandle_Console_Tx, &xHigherPriorityTaskWoken);
-
-            portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+            xEventGroupSetBitsFromISR(RTOS_EventGroup, RTOS_EVENT_CIRCULAR_FULL, &xHigherPriorityTaskWoken);
         }
     } else {
         cyhal_uart_enable_event(&cy_retarget_io_uart_obj, CYHAL_UART_IRQ_TX_EMPTY, INT_PRIORITY_CONSOLE, false);
     }
-    xSemaphoreGive(circular_buffer_mutex);
 
-
+    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
 

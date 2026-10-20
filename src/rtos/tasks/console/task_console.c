@@ -58,23 +58,18 @@ void console_event_handler(void *handler_arg, cyhal_uart_event_t event)
  */
 bool register_task_console(void)
 {
-    //UART object handle, callback function, user data
-    cyhal_uart_register_callback(&cy_retarget_io_uart_obj, console_event_handler, NULL); 
-
-    // create the RX console task
-    if(!task_console_resources_init_rx()) {
+    if (!task_console_resources_init_tx()) {
         return false;
     }
 
-    /* Enable the UART interrupt */
-    cyhal_uart_enable_event(
-        &cy_retarget_io_uart_obj,       // uart object handle
-        CYHAL_UART_IRQ_RX_NOT_EMPTY,    // event to enable
-        INT_PRIORITY_CONSOLE,           // Interrupt priority
-        true                            // enable/disable the interrupt
-    );
-   
-   
+    cyhal_uart_register_callback(&cy_retarget_io_uart_obj, console_event_handler, NULL);
+
+    if (!task_console_resources_init_rx()) {
+        return false;
+    }
+
+    cyhal_uart_enable_event(&cy_retarget_io_uart_obj, CYHAL_UART_IRQ_RX_NOT_EMPTY, INT_PRIORITY_CONSOLE, true);
+
     return true; // Initialization successful
 }
 

@@ -14,6 +14,8 @@
  ******************************************************************************/
 static char LESSON_NAME[] = "Exercise 10 -- FreeRTOS CLI";
 
+//SemaphoreHandle_t LCD_Mutex;
+
 /******************************************************************************
  * Function prototypes 
  ******************************************************************************/
@@ -24,6 +26,8 @@ static void rtos_init_event_groups(void);
 
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
+
+static void task_system_control(void *param);
 
 /******************************************************************************
  * Used to initialize and start the system
@@ -56,6 +60,10 @@ void  application_start(void)
  ******************************************************************************/
 static void hw_init(void)
 {
+    hw_init_buttons();
+    hw_init_rgb_led_pwm();
+    hw_init_buzzer();
+    hw_init_lcd();
 }
 
 /******************************************************************************
@@ -77,6 +85,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
+    rtos_events_init();
 }
 
 
@@ -85,6 +94,9 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    if (!register_task_console()) {
+        while (1);
+    }
 }
 
 /******************************************************************************
@@ -92,6 +104,14 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(
+        task_system_control,
+        "System Control Task",
+        TASK_STACK_SIZE,
+        NULL,
+        TASK_PRIORITY,
+        NULL
+    );
 }
 
 /******************************************************************************

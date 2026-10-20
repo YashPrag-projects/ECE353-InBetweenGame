@@ -141,63 +141,21 @@ void console_event_rx_data(void)
  */
 void task_console_rx(void *param)
 {
-    (void)param; // Unused parameter
-    while (1)
-    {
-        /* Wait for a task notif from the ISR */
+    (void)param;
+
+    while (1) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
 
-        /* Print out hte received command */
-        //printf("\n\r\t *** Received command: %s\r\n", Console_Buffer_A.data);
+        char *cmd = (char *)Console_Buffer_Consume->data;
 
-        if (strcmp(Console_Buffer_Consume->data, "RED_ON") == 0) {
-            cyhal_gpio_write(BSP_PIN_RGB_RED, true);
-            printf("Red LED turned ON\n");
-        } else if (strcmp(Console_Buffer_Consume->data, "RED_OFF") == 0) {
-            cyhal_gpio_write(BSP_PIN_RGB_RED, false);
-            printf("Red LED turned ON\n");
-        } else if (strcmp("BLUE_ON", Console_Buffer_Consume->data) == 0) {
-            cyhal_gpio_write(BSP_PIN_RGB_BLUE, true);
-            printf("Blue LED turned ON\n");
-        } else if (strcmp("BLUE_OFF", Console_Buffer_Consume->data) == 0) {
-            cyhal_gpio_write(BSP_PIN_RGB_BLUE, false);
-            printf("Blue LED turned OFF\n");
-        } else if (strcmp("GREEN_ON", Console_Buffer_Consume->data) == 0) {
-            cyhal_gpio_write(BSP_PIN_RGB_GREEN, true);
-            printf("Green LED turned ON\n");
-        } else if (strcmp("GREEN_OFF", Console_Buffer_Consume->data) == 0) {
-            cyhal_gpio_write(BSP_PIN_RGB_GREEN, false);
-            printf("Green LED turned OFF\n");
-        } else if (strcmp(Console_Buffer_Consume->data, "BUZZER_ON") == 0) {
-            buzzer_on();
-            printf("Buzzer turned ON\n");
-        } else if (strcmp(Console_Buffer_Consume->data, "BUZZER_OFF") == 0) {
-            buzzer_off();
-            printf("Buzzer turned OFF\n");
-        } else if (strcmp(Console_Buffer_Consume->data, "SW1") == 0) {
-            if (buttons_sw1_pressed()) {
-                printf("SW1 State: ON\n");
-            } else {
-                printf("SW1 State: OFF\n");
-            }
-        } else if (strcmp(Console_Buffer_Consume->data, "SW2") == 0) {
-            if (buttons_sw2_pressed()) {
-                printf("SW2 State: ON\n");
-            } else {
-                printf("SW2 State: OFF\n");
-            }
-        } else if (strcmp(Console_Buffer_Consume->data, "SW3") == 0) {
-            if (buttons_sw3_pressed()) {
-                printf("SW3 State: ON\n");
-            } else {
-                printf("SW3 State: OFF\n");
-            }
-        } else {
-            printf("\n\r\t *** Unknown Command: %s *** \r\n", Console_Buffer_Consume->data);
+        if (cmd[0] == '\0') {
+            continue;
         }
 
-        /*Reset the index to 0 */
-        Console_Buffer_A.index = 0;
+        if (!cli_process_command(cmd)) {
+            task_console_printf("Unknown command: %s\r\n", cmd);
+            cli_print_help();
+        }
     }
 }
 

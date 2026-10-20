@@ -15,10 +15,10 @@
 #define EXERCISE 1
 #define HOMEWORK 2
 
-#define LESSON_NUMBER     10
-#define LESSON_TYPE       EXERCISE 
+#define LESSON_NUMBER     2
+#define LESSON_TYPE       HOMEWORK 
 
-#if (LESSON_NUMBER >= 5)
+#if (LESSON_NUMBER >= 5) || ((LESSON_TYPE == HOMEWORK) && (LESSON_NUMBER >= 2))
 #define ENABLE_FREERTOS_ECE353
 #else
 #undef ENABLE_FREERTOS_ECE353
