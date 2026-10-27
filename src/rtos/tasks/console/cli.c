@@ -8,6 +8,7 @@
  /* Adjust to your LCD's resolution */
  #define LCD_WIDTH   320
  #define LCD_HEIGHT  240
+ 
 
  /****************************************************************************
   * Define the command handlers for each CLI command 
@@ -28,7 +29,7 @@
  void cli_bank(char *args);
  void cli_card(char *args);
 
- extern SemaphoreHandle_t LCD_Mutex;
+SemaphoreHandle_t LCD_Mutex = 0;
 
  /****************************************************************************
   * Array of CLI commands

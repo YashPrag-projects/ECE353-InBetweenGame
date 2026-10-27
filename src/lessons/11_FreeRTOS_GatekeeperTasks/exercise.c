@@ -25,6 +25,8 @@ static void rtos_init_event_groups(void);
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
 
+static void task_system_control(void *param);
+
 /******************************************************************************
  * Used to initialize and start the system
  ******************************************************************************/
@@ -56,6 +58,7 @@ void  application_start(void)
  ******************************************************************************/
 static void hw_init(void)
 {
+    hw_init_lcd();
 }
 
 /******************************************************************************
@@ -77,6 +80,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
+    rtos_events_init();
 }
 
 
@@ -85,6 +89,8 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    register_task_console();
+    register_task_lcd();
 }
 
 /******************************************************************************
@@ -92,6 +98,14 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(
+        task_system_control,
+        "System Control Task",
+        TASK_STACK_SIZE,
+        NULL,
+        TASK_SYSTEM_CONTROL_PRIORITY,
+        NULL
+    );
 }
 
 /******************************************************************************
@@ -101,9 +115,25 @@ static void task_system_control(void *param)
 {
     (void)param; // Unused parameter
 
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_LCD;
+    request.lcd.cmd = LCD_CMD_DRAW_RECTANGLE;
+    request.lcd.x = 160;
+    request.lcd.y = 120;
+    request.lcd.width = 100;
+    request.lcd.height = 50;
+    request.lcd.fcolor = 0xF800;
+    request.lcd.bcolor = 0xFFFF;
+    request.lcd.centered = true;
+
+    request.response_queue = NULL;
+
+    xQueueSend(xQueue_LCD, &request, portMAX_DELAY);
+
     while (1)
     {
-        vTaskSuspend(NULL); // Suspend the task 
+        
     }
 }   
 

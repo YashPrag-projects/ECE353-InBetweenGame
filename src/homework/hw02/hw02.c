@@ -29,7 +29,7 @@ static char     LESSON_NAME[] = "Fall 2026 - HW02 - Between CLI";
 cyhal_trng_t    trng_obj;
 
 /* Protects the LCD. Shared with cli.c, so it is NOT static. */
-SemaphoreHandle_t LCD_Mutex;
+extern SemaphoreHandle_t LCD_Mutex;
 
 static cyhal_timer_t     debounce_timer_handle;
 static cyhal_timer_cfg_t debounce_timer_config;

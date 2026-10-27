@@ -19,6 +19,8 @@
  {
      BUZZER_CMD_NONE = 0,
      BUZZER_CMD_SET_FREQUENCY,
+     BUZZER_CMD_START,
+     BUZZER_CMD_STOP
  } buzzer_cmd_t;
 
  typedef struct
