@@ -108,9 +108,15 @@ bool hw_init_joystick(void)
  */
 bool joystick_read(uint16_t *x, uint16_t *y)
 {
+    if (x == NULL || y == NULL) {
+        return false;
+    }
+
     /* Read X direction */
+    *x = cyhal_adc_read_u16(&Joystick_ADC_Chan_X);
 
     /* Read Y direction */
+    *y = cyhal_adc_read_u16(&Joystick_ADC_Chan_Y);
 
     return true;
 }
@@ -118,5 +124,27 @@ bool joystick_read(uint16_t *x, uint16_t *y)
 
 bool joystick_get_direction(joystick_direction_t *direction)
 {
+    uint16_t x,y;
+
+    if (!joystick_read(&x, &y) || direction == NULL) {
+        return false;
+    }
+
+    if (x < JOYSTICK_LOWER_THRESHOLD) {
+        *direction = JOYSTICK_DIR_RIGHT;
+    }
+    else if (x > JOYSTICK_UPPER_THRESHOLD) {
+        *direction = JOYSTICK_DIR_LEFT;
+    }
+    else if (y < JOYSTICK_LOWER_THRESHOLD) {
+        *direction = JOYSTICK_DIR_DOWN;
+    }
+    else if (y > JOYSTICK_UPPER_THRESHOLD) {
+        *direction = JOYSTICK_DIR_UP;
+    }
+    else {
+        *direction = JOYSTICK_DIR_CENTER;
+    }
+
     return true;
 }
