@@ -14,6 +14,8 @@
  ******************************************************************************/
 static char LESSON_NAME[] = "Exercise 12 -- FreeRTOS ADC";
 
+QueueHandle_t xQueue_SystemControl_Response = NULL;
+
 /******************************************************************************
  * Function prototypes 
  ******************************************************************************/
@@ -25,10 +27,12 @@ static void rtos_init_event_groups(void);
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
 
+static void task_system_control(void *param);
+
 /******************************************************************************
  * Used to initialize and start the system
  ******************************************************************************/
-void  application_start(void)
+void application_start(void)
 {
     platform_print_banner(LESSON_NAME);
 
@@ -56,6 +60,7 @@ void  application_start(void)
  ******************************************************************************/
 static void hw_init(void)
 {
+    hw_init_joystick();
 }
 
 /******************************************************************************
@@ -77,6 +82,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
+    rtos_events_init();
 }
 
 
@@ -85,6 +91,8 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    register_task_console();
+    register_task_joystick();
 }
 
 /******************************************************************************
@@ -92,6 +100,14 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(
+        task_system_control,
+        "System Control Task",
+        TASK_STACK_SIZE,
+        NULL,
+        TASK_PRIORITY,
+        NULL
+    );
 }
 
 /******************************************************************************
@@ -99,11 +115,64 @@ static void rtos_register_application_tasks(void)
  ******************************************************************************/
 static void task_system_control(void *param)
 {
-    (void)param; // Unused parameter
+    joystick_direction_t direction;
+    joystick_direction_t last_direction = JOYSTICK_DIR_CENTER;
 
+    sensor_payload_t request;
+    sensor_payload_t send;
+
+    uint16_t xPos;
+    uint16_t yPos;
+
+    request.type = PAYLOAD_TYPE_JOYSTICK;
+    request.joystick.cmd = JOYSTICK_CMD_READ_POSITION;
+
+
+    (void)param; // Unused parameter
     while (1)
     {
-        vTaskSuspend(NULL); // Suspend the task 
+        vTaskDelay(pdMS_TO_TICKS(1000));
+        
+        xQueue_SystemControl_Response = send.response_queue;
+
+        xQueueSend(xQueue_Joystick, &request, portMAX_DELAY);
+        xQueueReceive(xQueue_SystemControl_Response, &send, portMAX_DELAY);
+
+        direction = send.joystick.direction;
+
+        joystick_get_direction(&direction);
+        xPos = send.joystick.x;
+        yPos = send.joystick.x;
+
+        if (direction != last_direction) {
+            int xVoltage = 3.3 * (xPos/0xFFFF);
+            int yVoltage = 3.3 * (yPos/0xFFFF);
+
+            task_console_printf("X-Axis Voltage: %d\n\r", xVoltage);
+            task_console_printf("Y-Axis Voltage: %d\n\r", yVoltage);
+
+            switch(direction) {
+                case JOYSTICK_DIR_UP:
+                    task_console_printf("Joystick Direction: UP\n\r");
+                    break;
+                case JOYSTICK_DIR_DOWN:
+                    task_console_printf("Joystick Direction: DOWN\n\r");
+                    break;
+                case JOYSTICK_DIR_LEFT:
+                     task_console_printf("Joystick Direction: LEFT\n\r");
+                     break;
+                case JOYSTICK_DIR_RIGHT:
+                    task_console_printf("Joystick Direction: RIGHT\n\r");
+                    break;
+                 case JOYSTICK_DIR_CENTER:
+                    task_console_printf("Joystick Direction: CENTER\n\r");
+                    break;
+                default:
+                    task_console_printf("Joystick Direction: UNKNOWN\n\r");
+                    break;
+            }
+        }
+        last_direction = direction;
     }
 }   
 
