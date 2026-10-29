@@ -31,34 +31,34 @@ QueueHandle_t xQueue_Joystick = NULL;
 
  void task_joystick(void *arg)
  {
-    sensor_payload_t payload;
-    joystick_direction_t direction;
-
+    sensor_payload_t request;
+    sensor_payload_t response;
+ 
+    (void)arg;
+ 
     task_console_printf("Starting Joystick Task \r\n");
-    while(1)
+    while (1)
     {
-        if (xQueueReceive(xQueue_Joystick, &payload, portMAX_DELAY) == pdTRUE) {
-            switch (payload.joystick.cmd) {
+        if (xQueueReceive(xQueue_Joystick, &request, portMAX_DELAY) == pdTRUE) {
+            switch (request.joystick.cmd) {
                 case JOYSTICK_CMD_READ_POSITION:
-                    if (payload.response_queue == NULL) {
-                        task_console_printf("Task Response Queue is Empty!");
+                    if (request.response_queue == NULL)
+                    {
+                        task_console_printf("Joystick: response queue is NULL!\r\n");
+                        break;
                     }
-                    
-                    payload_joystick_t joy = {
-                        .cmd = payload.joystick.cmd,
-                        .x = payload.joystick.x,
-                        .y = payload.joystick.y,
-                        .direction = payload.joystick.direction,
-                    };
-                    
-                    joystick_read(&joy.x, &joy.y);
-
-                    joystick_get_direction(&joy.direction);
-
-                    xQueueSend(payload.response_queue, &joy, portMAX_DELAY);
+ 
+                    response.type = PAYLOAD_TYPE_JOYSTICK;
+                    response.joystick.cmd = JOYSTICK_CMD_READ_POSITION;
+                    response.response_queue = NULL;
+ 
+                    joystick_read(&response.joystick.x, &response.joystick.y);
+                    joystick_get_direction(&response.joystick.direction);
+ 
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
                     break;
                 default:
-                    break; 
+                    break;
             }
         }
     }
@@ -80,7 +80,7 @@ bool register_task_joystick(void)
 
     BaseType_t ret = xTaskCreate(
         task_joystick,
-        "Buzzer",
+        "Joystick",
         TASK_JOYSTICK_STACK_SIZE,
         NULL,
         TASK_JOYSTICK_PRIORITY,

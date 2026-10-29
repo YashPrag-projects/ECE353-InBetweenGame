@@ -948,3 +948,10 @@
 1038	1522	8149962579444999	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	9edbe72faa300665
 136	1145	8149965273358235	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/lessons/12_FreeRTOS_ADC/exercise.o	c7d4c6e5f82732cd
 1146	1717	8149965283455316	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	9edbe72faa300665
+51	456	8150058648725034	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/lessons/12_FreeRTOS_ADC/exercise.o	c7d4c6e5f82732cd
+56	461	8150058648787789	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/rtos/tasks/joystick/task_joystick.o	3d76c5b7d29b7b04
+461	790	8150058652822159	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	9edbe72faa300665
+41	371	8150060391051112	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/platform/devices/joystick/joystick.o	4ceff8fab2caddf6
+371	570	8150060394355699	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	9edbe72faa300665
+45	434	8150061618622282	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/lessons/12_FreeRTOS_ADC/exercise.o	c7d4c6e5f82732cd
+435	692	8150061622530485	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	9edbe72faa300665

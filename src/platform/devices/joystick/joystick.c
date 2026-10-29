@@ -130,17 +130,34 @@ bool joystick_get_direction(joystick_direction_t *direction)
         return false;
     }
 
-    if (x < JOYSTICK_LOWER_THRESHOLD) {
-        *direction = JOYSTICK_DIR_RIGHT;
+    bool right = (x < JOYSTICK_LOWER_THRESHOLD);
+    bool left  = (x > JOYSTICK_UPPER_THRESHOLD);
+    bool down  = (y < JOYSTICK_LOWER_THRESHOLD);
+    bool up    = (y > JOYSTICK_UPPER_THRESHOLD);
+ 
+    if (up && left) {
+        *direction = JOYSTICK_DIR_UP_LEFT;
     }
-    else if (x > JOYSTICK_UPPER_THRESHOLD) {
-        *direction = JOYSTICK_DIR_LEFT;
+    else if (up && right) {
+        *direction = JOYSTICK_DIR_UP_RIGHT;
     }
-    else if (y < JOYSTICK_LOWER_THRESHOLD) {
+    else if (down && left) {
+        *direction = JOYSTICK_DIR_DOWN_LEFT;
+    }
+    else if (down && right) {
+        *direction = JOYSTICK_DIR_DOWN_RIGHT;
+    }
+    else if (up) {
+        *direction = JOYSTICK_DIR_UP;
+    }
+    else if (down) {
         *direction = JOYSTICK_DIR_DOWN;
     }
-    else if (y > JOYSTICK_UPPER_THRESHOLD) {
-        *direction = JOYSTICK_DIR_UP;
+    else if (left) {
+        *direction = JOYSTICK_DIR_LEFT;
+    }
+    else if (right) {
+        *direction = JOYSTICK_DIR_RIGHT;
     }
     else {
         *direction = JOYSTICK_DIR_CENTER;
