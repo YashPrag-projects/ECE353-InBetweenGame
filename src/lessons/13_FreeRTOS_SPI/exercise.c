@@ -117,13 +117,40 @@ static void rtos_register_application_tasks(void)
  ******************************************************************************/
 static void task_system_control(void *param)
 {
-    (void)param; // Unused parameter
+    uint8_t data[20];
+    uint8_t recieveData[20];
+    uint16_t address[20];
+    uint16_t offset = 0x00;
+    bool pass = true;
 
-    cyhal_trng_generate(&trng_obj);
+    for (int i = 0; i < 20; i++) {
+        data[i] = (uint8_t)cyhal_trng_generate(&trng_obj);
+        address[i] = offset + i;
+        eeprom_write_u8(address[i], data[i]);
+    }
+
+    for (int i = 0; i < 20; i++) {
+        eeprom_read_u8(address[i], &recieveData[i]);
+    }
+
+    for (int i = 0; i < 20; i++) {
+        if (recieveData[i] != data[i]) {
+            pass = false;
+            break;
+        }
+    }
+
+    if (pass) {
+        task_console_printf("EEPROM Test ... Passed\n\r");
+    } else {
+        task_console_printf("EEPROM Test ... Failed\n\r");
+    }
+
+    /* Suspend this task indefinitely */
+    vTaskSuspend(NULL);
 
     while (1)
     {
-        vTaskSuspend(NULL); // Suspend the task 
     }
 }   
 
