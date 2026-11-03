@@ -32,7 +32,7 @@
 #define IMU_REG_WHO_AM_I     0x0F  // Device ID
 #define IMU_REG_CTRL3_C      0x12  // Control register 3
 
-#if 1
+#if 0
 #define IMU_WHO_AM_I_ID     0x6C  // Expected device ID
 #else
 #define IMU_WHO_AM_I_ID     0x6A  // Expected device ID

@@ -25,6 +25,8 @@ static void rtos_init_event_groups(void);
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
 
+static void task_system_control(void *param);
+
 /******************************************************************************
  * Used to initialize and start the system
  ******************************************************************************/
@@ -79,6 +81,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
+    rtos_events_init();
 }
 
 
@@ -87,6 +90,7 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    register_task_console();
 }
 
 /******************************************************************************
@@ -94,6 +98,14 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(
+        task_system_control,
+        "System Control Task",
+        TASK_SYSTEM_CONTROL_STACK_SIZE,
+        NULL,
+        TASK_PRIORITY,
+        NULL
+    );
 }
 
 /******************************************************************************
@@ -101,10 +113,27 @@ static void rtos_register_application_tasks(void)
  ******************************************************************************/
 static void task_system_control(void *param)
 {
+    float ax,ay,az;
+
+    /*
+    if (spi_init() != true) {
+        task_console_printf("ERROR: Failed to initialize SPI");
+        vTaskSuspend(NULL);
+    } */
+
+    if (hw_init_imu() != true) {
+        task_console_printf("ERROR: Failed to initialize IMU sensor\n\r");
+        vTaskSuspend(NULL);
+    }
+    
     (void)param; // Unused parameter
     while (1)
     {
-        vTaskSuspend(NULL); // Suspend the task
+        vTaskDelay(pdMS_TO_TICKS(500));
+
+        imu_read_accel(&ax,&ay,&az);
+
+        task_console_printf("Accel: ax = %.2f, ay = %.2f, az = %.2f\n", ax,ay,az);
     }
 }
 #endif

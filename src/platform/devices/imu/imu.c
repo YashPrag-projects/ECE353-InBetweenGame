@@ -21,6 +21,14 @@
  */
 static void imu_write_reg(uint8_t reg, uint8_t value)
 {
+    uint8_t tx_data[2] = {reg & 0x7F, value}; // MSB = 0
+    uint8_t rx_data[2];
+
+    cyhal_gpio_write(BSP_PIN_IMU_CS, 0);
+
+    spi_tx(tx_data, rx_data, 2);
+
+    cyhal_gpio_write(BSP_PIN_IMU_CS, 1);
 }
 
 /**
@@ -31,7 +39,16 @@ static void imu_write_reg(uint8_t reg, uint8_t value)
  */
 static uint8_t imu_read_reg(uint8_t reg)
 {
-    return 0;
+    uint8_t tx_data[2] = {reg | 0x80, 0x00}; // MSB = 1
+    uint8_t rx_data[2];
+
+    cyhal_gpio_write(BSP_PIN_IMU_CS, 0);
+
+    spi_tx(tx_data, rx_data, 2);
+
+    cyhal_gpio_write(BSP_PIN_IMU_CS, 1);
+
+    return rx_data[1];
 }
 
 
@@ -42,7 +59,7 @@ static uint8_t imu_read_reg(uint8_t reg)
  * @param buffer 
  * @param length 
  */
-static void MAYBE_UNUSED imu_read_multi(uint8_t start_reg, uint8_t *buffer, size_t length)
+static void imu_read_multi(uint8_t start_reg, uint8_t *buffer, size_t length)
 {
     if(length == 0) return;
 
@@ -98,6 +115,16 @@ bool hw_init_imu(void)
  */
 void imu_read_accel(float *ax, float *ay, float *az)
 {
+    uint8_t buffer[6];
+    imu_read_multi(IMU_REG_OUTX_L_XL, buffer, 6);
+
+    int16_t raw_ax = (int16_t) (buffer[1] << 8 | buffer[0]);
+    int16_t raw_ay = (int16_t) (buffer[3] << 8 | buffer[2]);
+    int16_t raw_az = (int16_t) (buffer[5] << 8 | buffer[4]);
+
+    *ax = raw_ax * ACCEL_SENS_2G;
+    *ay = raw_ay * ACCEL_SENS_2G;
+    *az = raw_az * ACCEL_SENS_2G;
 }
 
 /**
@@ -109,4 +136,14 @@ void imu_read_accel(float *ax, float *ay, float *az)
  */
 void imu_read_gyro(float *gx, float *gy, float *gz)
 {
+    uint8_t buffer[6];
+    imu_read_multi(IMU_REG_OUTX_L_G, buffer, 6);
+
+    int16_t raw_gx = (int16_t) (buffer[1] << 8 | buffer[0]);
+    int16_t raw_gy = (int16_t) (buffer[3] << 8 | buffer[2]);
+    int16_t raw_gz = (int16_t) (buffer[4] << 8 | buffer[4]);
+
+    *gx = raw_gx * GYRO_SENS_250DPS;
+    *gy = raw_gy * GYRO_SENS_250DPS;
+    *gz = raw_gz * GYRO_SENS_250DPS;
 }

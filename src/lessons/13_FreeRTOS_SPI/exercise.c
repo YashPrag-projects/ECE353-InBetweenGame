@@ -14,6 +14,8 @@
  ******************************************************************************/
 static char LESSON_NAME[] = "Exercise 13 -- FreeRTOS SPI";
 
+static cyhal_trng_t trng_obj;
+
 /******************************************************************************
  * Function prototypes 
  ******************************************************************************/
@@ -24,6 +26,8 @@ static void rtos_init_event_groups(void);
 
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
+
+static void task_system_control(void *param);
 
 /******************************************************************************
  * Used to initialize and start the system
@@ -56,6 +60,10 @@ void  application_start(void)
  ******************************************************************************/
 static void hw_init(void)
 {
+    hw_init_eeprom();
+
+    cyhal_trng_init(&trng_obj);
+
 }
 
 /******************************************************************************
@@ -77,6 +85,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
+    rtos_events_init();
 }
 
 
@@ -85,6 +94,7 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    register_task_console();
 }
 
 /******************************************************************************
@@ -92,6 +102,14 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(
+        task_system_control,
+        "System Control Task",
+        TASK_STACK_SIZE,
+        NULL,
+        TASK_PRIORITY,
+        NULL
+    );
 }
 
 /******************************************************************************
@@ -100,6 +118,8 @@ static void rtos_register_application_tasks(void)
 static void task_system_control(void *param)
 {
     (void)param; // Unused parameter
+
+    cyhal_trng_generate(&trng_obj);
 
     while (1)
     {
