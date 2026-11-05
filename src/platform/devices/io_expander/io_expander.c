@@ -16,13 +16,13 @@
 
 bool io_expander_write(uint8_t value)
 {
-    return true;
+    return i2c_write_u8(IOXP_I2C_ADDR, IOXP_ADDR_OUTPUT_PORT, value);
 }
 
 
 bool io_expander_read(uint8_t *value)
 {
-    return true;
+    return i2c_read_u8(IOXP_I2C_ADDR, IOXP_ADDR_INPUT_PORT, value);
 }
 
 /**
@@ -33,6 +33,8 @@ bool io_expander_read(uint8_t *value)
  */
 bool hw_init_io_expander(void)
 {
-    bool success = true;
+    bool success = i2c_write_u8(IOXP_I2C_ADDR, IOXP_ADDR_CONFIG, IOXP_DEFAULT_CONFIG);
+    success &= i2c_write_u8(IOXP_I2C_ADDR, IOXP_ADDR_OUTPUT_PORT, IOXP_DEFAULT_CONFIG);
+    
     return success;
 }

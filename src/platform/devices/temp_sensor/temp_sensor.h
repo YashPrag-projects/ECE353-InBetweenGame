@@ -14,8 +14,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define LM75_SUBORDINATE_ADDR                 0x00
+#define LM75_SUBORDINATE_ADDR                 0x4F
 #define LM75_TEMP_REG						  0x00
+#define LM75_PRODUCT_ID_REG                   0x07
 
 #define LM75_PRODUCT_ID                      0xA1
 

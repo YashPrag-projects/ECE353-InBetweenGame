@@ -25,6 +25,8 @@ static void rtos_init_event_groups(void);
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
 
+static void task_system_control(void *param);
+
 /******************************************************************************
  * Used to initialize and start the system
  ******************************************************************************/
@@ -77,6 +79,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
+    //rtos_init_event_groups();
 }
 
 
@@ -85,6 +88,7 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    register_task_console();
 }
 
 /******************************************************************************
@@ -92,6 +96,14 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(
+        task_system_control,
+        "System Control Task",
+        TASK_STACK_SIZE,
+        NULL,
+        TASK_PRIORITY,
+        NULL
+    );
 }
 
 /******************************************************************************
@@ -99,11 +111,22 @@ static void rtos_register_application_tasks(void)
  ******************************************************************************/
 static void task_system_control(void *param)
 {
+    uint8_t led_bit_mask  = 0x01;
+
+    hw_init_io_expander();
     (void)param; // Unused parameter
 
     while (1)
     {
-        vTaskSuspend(NULL); // Suspend the task 
+        io_expander_write(led_bit_mask);
+
+        vTaskDelay(pdMS_TO_TICKS(500));
+
+        led_bit_mask = (led_bit_mask << 1);
+
+        if (led_bit_mask > 0x40) {
+            led_bit_mask = 0x01;
+        }
     }
 }   
 

@@ -14,13 +14,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define IOXP_I2C_ADDR 0x00
+#define IOXP_I2C_ADDR 0x20
 
 #define IOXP_ADDR_INPUT_PORT            0x00
 #define IOXP_ADDR_OUTPUT_PORT           0x01
 #define IOXP_ADDR_POLARITY              0x02
 #define IOXP_ADDR_CONFIG                0x03
 #define IOXP_ADDR_INVALID               0xFF
+
+#define IOXP_DEFAULT_CONFIG             0x80
+
 
 /**
  * @brief Write a value to the IO Expander

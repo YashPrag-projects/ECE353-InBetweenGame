@@ -61,7 +61,21 @@ bool i2c_init(void)
 /******************************************************************************/
 bool i2c_write_u8(uint8_t device_addr, uint8_t reg_addr, uint8_t data)
 {
-    return true;
+    uint8_t buffer[2] = {reg_addr, data};
+	cy_rslt_t rslt = cyhal_i2c_master_write(
+		&I2C_Obj,			// I2c Object
+		device_addr, 		// device address
+		buffer, 			// data buffer
+		sizeof(buffer), 	// buffer size
+		0,					// block until complete
+		true				// send stop condition
+	);
+
+	if (rslt != CY_RSLT_SUCCESS) {
+		return false;
+	}
+
+	return true;
 }
 
 /******************************************************************************/
@@ -69,7 +83,21 @@ bool i2c_write_u8(uint8_t device_addr, uint8_t reg_addr, uint8_t data)
 /******************************************************************************/
 bool i2c_write_u16(uint8_t device_addr, uint8_t reg_addr, uint16_t data)
 {
-    return true;
+    uint8_t buffer[3] = {reg_addr, (data >> 8) & 0xFF, data & 0xFF};
+	cy_rslt_t rslt = cyhal_i2c_master_write(
+		&I2C_Obj,			// I2c Object
+		device_addr, 		// device address
+		buffer, 			// data buffer
+		sizeof(buffer), 	// buffer size
+		0,					// block until complete
+		true				// send stop condition
+	);
+
+	if (rslt != CY_RSLT_SUCCESS) {
+		return false;
+	}
+
+	return true;
 }
 
 
@@ -78,7 +106,37 @@ bool i2c_write_u16(uint8_t device_addr, uint8_t reg_addr, uint16_t data)
 /******************************************************************************/
 bool i2c_read_u8(uint8_t device_addr, uint8_t reg_addr, uint8_t *data)
 {
-    return true;
+    uint8_t write_buffer[1] = {reg_addr};
+	uint8_t read_buffer[1] = {0};
+
+	cy_rslt_t rslt = cyhal_i2c_master_write(
+		&I2C_Obj,			// I2c Object
+		device_addr, 		// device address
+		write_buffer, 		// data buffer
+		1, 					// buffer size
+		0,					// block until complete
+		false				// DO NOT send stop condition
+	);
+
+	if (rslt != CY_RSLT_SUCCESS) {
+		return false;
+	}
+
+	rslt = cyhal_i2c_master_read(
+		&I2C_Obj,			// I2c Object
+		device_addr, 		// device address
+		read_buffer, 		// data buffer
+		1, 					// buffer size
+		0,					// block until complete
+		true				// send stop condition
+	);
+
+	if (rslt != CY_RSLT_SUCCESS) {
+		return false;
+	}
+
+	*data = read_buffer[0];
+	return true;
 }
 
 /******************************************************************************/
@@ -86,7 +144,35 @@ bool i2c_read_u8(uint8_t device_addr, uint8_t reg_addr, uint8_t *data)
 /******************************************************************************/
 bool i2c_read_u16(uint8_t device_addr, uint8_t reg_addr, uint16_t *data)
 {
-    return true;
+	cy_rslt_t rslt = cyhal_i2c_master_write(
+		&I2C_Obj,			// I2c Object
+		device_addr, 		// device address
+		&reg_addr, 		// data buffer
+		1, 					// buffer size
+		0,					// block until complete
+		false				// DO NOT send stop condition
+	);
+
+	if (rslt != CY_RSLT_SUCCESS) {
+		return false;
+	}
+
+	uint8_t buffer[2];
+	rslt = cyhal_i2c_master_read(
+		&I2C_Obj,			// I2c Object
+		device_addr, 		// device address
+		buffer, 		// data buffer
+		sizeof(buffer), 					// buffer size
+		0,					// block until complete
+		true				// send stop condition
+	);
+
+	if (rslt != CY_RSLT_SUCCESS) {
+		return false;
+	}
+
+	*data = (buffer[0] << 8) | buffer[1];
+	return true;
 }
 
 

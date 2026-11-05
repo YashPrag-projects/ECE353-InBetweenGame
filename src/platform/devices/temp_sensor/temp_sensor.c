@@ -22,6 +22,13 @@ uint8_t LM75_get_product_id(void)
 {
 	uint8_t prod_id = 0;
 
+	// read hte product ID register
+	i2c_read_u8(
+		LM75_SUBORDINATE_ADDR,
+		LM75_PRODUCT_ID_REG,
+		&prod_id
+	);
+
 	return prod_id;
 }
 
@@ -32,7 +39,22 @@ uint8_t LM75_get_product_id(void)
  */
 float LM75_get_temp(void)
 {
-	float temp = 0.0;
+	uint16_t raw_value = 0;
+
+	// read 2 bytes from temp register
+	i2c_read_u16(
+		LM75_SUBORDINATE_ADDR,
+		LM75_TEMP_REG,
+		&raw_value
+	);
+
+	// Need to format the raw val read from sensor
+	// the lm75 returns a 9-bit, 2's comp value
+	raw_value = (int16_t)(raw_value >> 7);
+
+	// convert raw value to Celsius
+	// each bit is worth 0.5 degrees C
+	float temp = (double) raw_value / 2;
 
 	return temp;
 }

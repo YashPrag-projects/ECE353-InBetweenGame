@@ -25,6 +25,9 @@ static void rtos_init_event_groups(void);
 static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
 
+static void task_system_control(void *param);
+
+
 /******************************************************************************
  * Used to initialize and start the system
  ******************************************************************************/
@@ -79,6 +82,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
+    rtos_events_init();
 }
 
 
@@ -87,6 +91,7 @@ static void rtos_init_event_groups(void)
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
+    register_task_console();
 }
 
 /******************************************************************************
@@ -94,6 +99,14 @@ static void rtos_register_gatekeeper_tasks(void)
  ******************************************************************************/
 static void rtos_register_application_tasks(void)
 {
+    xTaskCreate(
+        task_system_control,
+        "System Control Task",
+        TASK_STACK_SIZE,
+        NULL,
+        TASK_PRIORITY,
+        NULL
+    );
 }
 
 /******************************************************************************
@@ -101,10 +114,27 @@ static void rtos_register_application_tasks(void)
  ******************************************************************************/
 static void task_system_control(void *param)
 {
+    float temp = 0.0;
+    uint8_t prod_id = 0;
     (void)param; // Unused parameter
+
+    prod_id = LM75_get_product_id();
+
+    if (prod_id != LM75_PRODUCT_ID) {
+        task_console_printf("Error: Invalid Product ID: 0x%02X\n", prod_id);
+        vTaskSuspend(NULL);
+    } else {
+        task_console_printf("LM75 Product ID: 0x%02X\n", prod_id);
+    }
+
     while (1)
     {
-        vTaskSuspend(NULL); // Suspend the task
+        vTaskDelay(pdMS_TO_TICKS(500));
+
+        // read temp sensor
+        temp = LM75_get_temp();
+
+        task_console_printf("Temperature: %.2f C\n", temp);
     }
 }
 #endif
