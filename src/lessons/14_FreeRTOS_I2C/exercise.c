@@ -1,7 +1,7 @@
 #include "main.h"
 #include "lesson_config.h"
 
-#if (LESSON_NUMBER == 14) && (LESSON_TYPE == EXERCISE)
+#if (LESSON_NUMBER == 14 || LESSON_NUMBER == 15) && (LESSON_TYPE == EXERCISE)
 #include "rtos_common.h"
 #include "rtos_tasks.h"
 
@@ -13,6 +13,9 @@
  * Global variables                                                           
  ******************************************************************************/
 static char LESSON_NAME[] = "Exercise 14 -- FreeRTOS I2C";
+
+static SemaphoreHandle_t i2c_mutex;
+QueueHandle_t xQueue_SystemControl_Response = NULL;
 
 /******************************************************************************
  * Function prototypes 
@@ -65,6 +68,7 @@ static void hw_init(void)
  ******************************************************************************/
 static void rtos_init_queues(void)
 {
+    xQueue_SystemControl_Response = xQueueCreate(1, sizeof(sensor_payload_t));
 }
 
 /******************************************************************************
@@ -72,6 +76,15 @@ static void rtos_init_queues(void)
  ******************************************************************************/
 static void rtos_init_mutexes(void)
 {
+    i2c_mutex = xSemaphoreCreateMutex();
+
+    if(i2c_mutex == NULL)
+    {
+        /* The mutex was not created successfully.  Loop indefinitely */
+        while(1);
+    }
+
+    xSemaphoreGive(i2c_mutex);
 }
 
 /******************************************************************************
@@ -79,7 +92,7 @@ static void rtos_init_mutexes(void)
  ******************************************************************************/
 static void rtos_init_event_groups(void)
 {
-    //rtos_init_event_groups();
+    rtos_events_init();
 }
 
 
@@ -89,6 +102,7 @@ static void rtos_init_event_groups(void)
 static void rtos_register_gatekeeper_tasks(void)
 {
     register_task_console();
+    register_task_io_expander(i2c_mutex);
 }
 
 /******************************************************************************
@@ -113,19 +127,35 @@ static void task_system_control(void *param)
 {
     uint8_t led_bit_mask  = 0x01;
 
-    hw_init_io_expander();
+    sensor_payload_t request;
+
+    //hw_init_io_expander();
     (void)param; // Unused parameter
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_WRITE;
+    request.response_queue = xQueue_SystemControl_Response;
+
+    request.io_expander.value = led_bit_mask;
 
     while (1)
     {
-        io_expander_write(led_bit_mask);
+
+        if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE)
+        {
+            task_console_printf("Error: failed to send IO Expander request\n\r");
+            continue;
+        }
+
+
+        //io_expander_write(led_bit_mask);
 
         vTaskDelay(pdMS_TO_TICKS(500));
 
-        led_bit_mask = (led_bit_mask << 1);
+        request.io_expander.value = (request.io_expander.value << 1);
 
-        if (led_bit_mask > 0x40) {
-            led_bit_mask = 0x01;
+        if (request.io_expander.value > 0x40) {
+            request.io_expander.value = 0x01;
         }
     }
 }   

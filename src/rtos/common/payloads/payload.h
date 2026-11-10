@@ -30,7 +30,8 @@ typedef enum
     PAYLOAD_TYPE_NONE = 0,
     PAYLOAD_TYPE_BUZZER,
     PAYLOAD_TYPE_LCD,
-    PAYLOAD_TYPE_JOYSTICK
+    PAYLOAD_TYPE_JOYSTICK,
+    PAYLOAD_TYPE_IOEXPANDER
 } payload_type_t;
 
 typedef struct
@@ -40,6 +41,7 @@ typedef struct
         payload_buzzer_t buzzer;
         payload_lcd_t lcd;
         payload_joystick_t joystick;
+        payload_io_expander_t io_expander;
     };
 
     QueueHandle_t response_queue; // Queue for sending responses back to the sender

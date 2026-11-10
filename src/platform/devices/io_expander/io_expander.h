@@ -25,6 +25,7 @@
 #define IOXP_DEFAULT_CONFIG             0x80
 
 
+
 /**
  * @brief Write a value to the IO Expander
  * 
