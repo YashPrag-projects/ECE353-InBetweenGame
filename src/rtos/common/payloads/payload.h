@@ -31,7 +31,8 @@ typedef enum
     PAYLOAD_TYPE_BUZZER,
     PAYLOAD_TYPE_LCD,
     PAYLOAD_TYPE_JOYSTICK,
-    PAYLOAD_TYPE_IOEXPANDER
+    PAYLOAD_TYPE_IOEXPANDER,
+    PAYLOAD_TYPE_EEPROM
 } payload_type_t;
 
 typedef struct
@@ -42,6 +43,7 @@ typedef struct
         payload_lcd_t lcd;
         payload_joystick_t joystick;
         payload_io_expander_t io_expander;
+        payload_eeprom_t eeprom;
     };
 
     QueueHandle_t response_queue; // Queue for sending responses back to the sender

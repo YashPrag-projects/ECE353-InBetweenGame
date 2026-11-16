@@ -33,8 +33,11 @@ QueueHandle_t xQueue_Joystick = NULL;
  {
     sensor_payload_t request;
     sensor_payload_t response;
+
+    bool enabled = true;
  
     (void)arg;
+    hw_init_joystick();
  
     task_console_printf("Starting Joystick Task \r\n");
     while (1)
@@ -42,20 +45,48 @@ QueueHandle_t xQueue_Joystick = NULL;
         if (xQueueReceive(xQueue_Joystick, &request, portMAX_DELAY) == pdTRUE) {
             switch (request.joystick.cmd) {
                 case JOYSTICK_CMD_READ_POSITION:
+                    if (!enabled) {
+                        task_console_printf("ERROR: Joystick currently disabled\n");
+                        break;
+                    }
                     if (request.response_queue == NULL)
                     {
                         task_console_printf("Joystick: response queue is NULL!\r\n");
                         break;
                     }
  
-                    response.type = PAYLOAD_TYPE_JOYSTICK;
+                    response.type = enabled ? PAYLOAD_TYPE_JOYSTICK : PAYLOAD_TYPE_NONE;
                     response.joystick.cmd = JOYSTICK_CMD_READ_POSITION;
                     response.response_queue = NULL;
- 
+
                     joystick_read(&response.joystick.x, &response.joystick.y);
+ 
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+                    break;
+                case JOYSTICK_CMD_READ_DIRECTION:
+                    if (!enabled) {
+                        task_console_printf("ERROR: Joystick currently disabled\n");
+                        break;
+                    }
+                    if (request.response_queue == NULL)
+                    {
+                        task_console_printf("Joystick: response queue is NULL!\r\n");
+                        break;
+                    }
+ 
+                    response.type = enabled ? PAYLOAD_TYPE_JOYSTICK : PAYLOAD_TYPE_NONE;
+                    response.joystick.cmd = JOYSTICK_CMD_READ_DIRECTION;
+                    response.response_queue = NULL;
+ 
                     joystick_get_direction(&response.joystick.direction);
  
                     xQueueSend(request.response_queue, &response, portMAX_DELAY);
+                    break;
+                case JOYSTICK_CMD_DISABLE:
+                    enabled = false;
+                    break;
+                case JOYSTICK_CMD_ENABLE:
+                    enabled = true;
                     break;
                 default:
                     break;

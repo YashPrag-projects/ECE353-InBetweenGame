@@ -4,11 +4,21 @@
 
  #include "task_console.h"
  #include "between.h"
+ #include "rtos_tasks.h"
 
  /* Adjust to your LCD's resolution */
  #define LCD_WIDTH   320
  #define LCD_HEIGHT  240
  
+ // Joystick macros
+ #define ADC_MAX_VALUE        (65535.0f)
+ #define ADC_VREF             (3.3f)
+ #define JOYSTICK_TIMEOUT_MS  200
+
+ // EEPROM macros
+ #define EEPROM_TIMEOUT_MS   200
+ #define EEPROM_MAX_ADDRESS  0xFFFF
+ #define EEPROM_MAX_READ     256
 
  /****************************************************************************
   * Define the command handlers for each CLI command 
@@ -24,12 +34,34 @@
  void cli_lcd_command(char *args);
 
  // HW02 command handlers
+ SemaphoreHandle_t LCD_Mutex;
  void cli_funds(char *args);
  void cli_bet(char *args);
  void cli_bank(char *args);
  void cli_card(char *args);
 
-SemaphoreHandle_t LCD_Mutex = 0;
+ /*HW03 CMD HANDLERS*/
+ QueueHandle_t cli_response_queue = NULL;
+ static bool queueCreated = false;
+ //extern SemaphoreHandle_t i2c_mutex;
+
+ // Joystick
+ void cli_joystick_read(char *args);
+ void cli_joystick_dir(char *args);
+ void cli_joystick_disable(char *args);
+ void cli_joystick_enable(char *args);
+
+ // EEPROM
+ void cli_eeprom_read(char *args);
+ void cli_eeprom_write(char *args);
+ void cli_eeprom_disable(char *args);
+ void cli_eeprom_enable(char *args);
+
+ // IO Expander
+
+ //Ambient Light
+
+ SemaphoreHandle_t LCD_Mutex = 0;
 
  /****************************************************************************
   * Array of CLI commands
@@ -47,6 +79,14 @@ SemaphoreHandle_t LCD_Mutex = 0;
      {"BET", "BET <amount>\n", cli_bet},
      {"BANK", "BANK <amount>\n", cli_bank},
      {"CARD", "CARD <rank> <suit> <position>\n", cli_card},
+     {"joy read", "joy read\n", cli_joystick_read},
+     {"joy dir", "joy dir <count>\n", cli_joystick_dir},
+     {"joy disable", "joy disable\n", cli_joystick_disable},
+     {"joy enable", "joy enable\n", cli_joystick_enable},
+     //{"eeprom read", "eeprom read <address> <length>\n", cli_eeprom_read},
+     //{"eeprom write", "eeprom write <data0> [data1] [data2] [data3]\n", cli_eeprom_write},
+     //{"eeprom disable", "eeprom disable\n", cli_eeprom_disable},
+     //{"eeprom enable", "eeprom enable\n", cli_eeprom_enable},
      {NULL, NULL, NULL} // Null terminate the array
  };
 
@@ -132,6 +172,14 @@ SemaphoreHandle_t LCD_Mutex = 0;
 
     *amount = (uint32_t)value;
     return true;
+ }
+
+ // Makes queue once
+ static void makeQueue() {
+    if (cli_response_queue == NULL) {
+      cli_response_queue = xQueueCreate(1, sizeof(sensor_payload_t));
+    }
+    queueCreated = (cli_response_queue != NULL);
  }
 
  /****************************************************************************
@@ -419,6 +467,415 @@ SemaphoreHandle_t LCD_Mutex = 0;
     xSemaphoreGive(LCD_Mutex);
  }
 
+ /****************************************************************************
+ * JOYSTICK
+ ****************************************************************************/
+
+ static const char *direction_to_string(joystick_direction_t d)
+{
+    switch (d)
+    {
+        case JOYSTICK_DIR_UP:         return "UP";
+        case JOYSTICK_DIR_DOWN:       return "DOWN";
+        case JOYSTICK_DIR_LEFT:       return "LEFT";
+        case JOYSTICK_DIR_RIGHT:      return "RIGHT";
+        case JOYSTICK_DIR_UP_LEFT:    return "UP-LEFT";
+        case JOYSTICK_DIR_UP_RIGHT:   return "UP-RIGHT";
+        case JOYSTICK_DIR_DOWN_LEFT:  return "DOWN-LEFT";
+        case JOYSTICK_DIR_DOWN_RIGHT: return "DOWN-RIGHT";
+        case JOYSTICK_DIR_CENTER:     return "CENTER";
+        default:                      return "UNKNOWN";
+    }
+}
+
+static long get_dir_count_from_string(char *frequency) {
+    if (frequency == NULL) {
+        return -1; // Invalid frequency
+    }
+
+    char *endptr;
+    errno = 0;
+
+    long value = strtol(frequency, &endptr, 10);
+
+    if (endptr == frequency ||     /* no conversion */
+        *endptr != '\0' ||          /* extra characters */
+        errno == ERANGE) { 
+        return -1; // Invalid frequency
+    }
+    return value;
+}
+
+ void cli_joystick_read(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage: joy read | joy dir <count> | joy disable | joy enable\n");
+        return;
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+ 
+    float x_voltage;
+    float y_voltage;
+
+    request.type = PAYLOAD_TYPE_JOYSTICK;
+    request.joystick.cmd = JOYSTICK_CMD_READ_POSITION;
+    request.response_queue = cli_response_queue;
+
+    vTaskDelay(pdMS_TO_TICKS(1000));
+
+    xQueueReset(cli_response_queue);
+ 
+    if (xQueueSend(xQueue_Joystick, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send joystick request\n\r");
+        return;
+    }
+ 
+    if (xQueueReceive(cli_response_queue, &response, JOYSTICK_TIMEOUT_MS) != pdTRUE) {
+        task_console_printf("Error: joystick disabled or not responding\n\r");
+        return;
+    }
+ 
+    x_voltage = ADC_VREF * ((float)response.joystick.x / ADC_MAX_VALUE);
+    y_voltage = ADC_VREF * ((float)response.joystick.y / ADC_MAX_VALUE);
+
+    int x_whole = (int)x_voltage;
+    int x_frac  = (int)((x_voltage - (float)x_whole) * 100.0f);
+    int y_whole = (int)y_voltage;
+    int y_frac  = (int)((y_voltage - (float)y_whole) * 100.0f);
+ 
+    task_console_printf("X-Axis Voltage: %d.%02d V\n\r", x_whole, x_frac);
+    task_console_printf("Y-Axis Voltage: %d.%02d V\n\r", y_whole, y_frac);
+ }
+
+ void cli_joystick_dir(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage: joy read | joy dir <count> | joy disable | joy enable\n");
+        return;
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_JOYSTICK;
+    request.joystick.cmd = JOYSTICK_CMD_READ_DIRECTION;
+    request.response_queue = cli_response_queue;
+
+    long count = get_dir_count_from_string(args);
+
+    if (count <= 0) {
+        task_console_printf("ERROR: joy dir <count must be greater than 0> \n");
+    }
+
+    for (int i = 0; i < (int)count; i ++) {
+
+        vTaskDelay(pdMS_TO_TICKS(500));
+
+        xQueueReset(cli_response_queue);
+
+        if (xQueueSend(xQueue_Joystick, &request, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: failed to send joystick request\n\r");
+            return;
+        }
+    
+        if (xQueueReceive(cli_response_queue, &response, JOYSTICK_TIMEOUT_MS) != pdTRUE) {
+            task_console_printf("Error: joystick disabled or not responding\n\r");
+            return;
+        }
+
+        task_console_printf("Joystick Direction: %s\n\r",direction_to_string(response.joystick.direction));
+
+    }
+
+ }
+
+ void cli_joystick_disable(char *args){ 
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage: joy read | joy dir <count> | joy disable | joy enable\n");
+        return;
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_JOYSTICK;
+    request.joystick.cmd = JOYSTICK_CMD_DISABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_Joystick, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send joystick request\n\r");
+        return;
+    }
+
+    task_console_printf("Joystick Disabled!");
+
+ }
+
+ void cli_joystick_enable(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage: joy read | joy dir <count> | joy disable | joy enable\n");
+        return;
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_JOYSTICK;
+    request.joystick.cmd = JOYSTICK_CMD_ENABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_Joystick, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send joystick request\n\r");
+        return;
+    }
+
+    task_console_printf("Joystick Enabled!");
+
+ }
+
+ /****************************************************************************
+ * EEPROM
+ ****************************************************************************/
+ /*
+ static bool parse_hex(char **p, unsigned long *val) {
+    char *s = *p + strspn(*p, " ");
+
+    if (s[0] != '0' || (s[1] != 'x' && s[1] != 'X')) {
+        return false;
+    }
+
+    *val = strtoul(s, p, 16);
+    return *p > s + 2;
+ }
+
+ static bool parse_eeprom_read_args(char *args, uint16_t *address, uint16_t *length) {
+    unsigned long addr, len;
+
+    if (args == NULL || !parse_hex(&args, &addr) || !parse_hex(&args, &len)) {
+        return false;
+    }
+
+    if (args[strspn(args, " \r\n")] != '\0') {
+        return false;
+    }
+
+    if (len == 0 || len > EEPROM_MAX_READ || addr + len - 1 > EEPROM_MAX_ADDRESS) {
+        return false;
+    }
+
+    *address = (uint16_t)addr;
+    *length  = (uint16_t)len;
+    return true;
+ }
+ 
+ static bool parse_eeprom_write_args(char *args, uint16_t *address, uint8_t data[4], uint8_t *count) {
+    unsigned long addr, byte;
+    uint8_t n = 0;
+
+    if (args == NULL || !parse_hex(&args, &addr) || addr > EEPROM_MAX_ADDRESS) {
+        return false;
+    }
+
+    while (args[strspn(args, " \r\n")] != '\0') {
+        if (n == 4 || !parse_hex(&args, &byte) || byte > 0xFF) {
+            return false;
+        }
+        data[n++] = (uint8_t)byte;
+    }
+
+    if (n == 0 || addr + n - 1 > EEPROM_MAX_ADDRESS) {
+        return false;
+    }
+
+    *address = (uint16_t)addr;
+    *count   = n;
+    return true;
+ }
+
+
+ void cli_eeprom_read(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage:\n eeprom read <address> <length>\n");
+        task_console_printf("eeprom write <address> <data0>\n");
+        task_console_printf("eeprom write <address> <data0> <data1>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2> <data3>\n");
+        task_console_printf("eeprom disable\n");
+        task_console_printf("eeprom enable\n");
+        return;
+    }
+
+    uint16_t address, length;
+    if (!parse_eeprom_read_args(args, &address, &length)) {
+        task_console_printf("Usage: eeprom read <address> <length>\n");
+        return;
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_EEPROM;
+    request.eeprom.cmd = EEPROM_CMD_READ_BYTE;
+    request.response_queue = cli_response_queue;
+
+    for (int i = 0; i < (int)length; i++) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        request.eeprom.address = address;
+
+        if (xQueueSend(xQueue_EEPROM, &request, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: failed to send EEPROM request\n\r");
+            return;
+        }
+    
+        if (xQueueReceive(cli_response_queue, &response, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: no valid EEPROM response received\n\r");
+            return;
+        }
+
+        task_console_printf("Data Read at Address %x: %x", address, response.eeprom.value);
+
+        address = 0x00 + i;
+    }
+ 
+ }
+
+ void cli_eeprom_write(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage:\n eeprom read <address> <length>\n");
+        task_console_printf("eeprom write <address> <data0>\n");
+        task_console_printf("eeprom write <address> <data0> <data1>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2> <data3>\n");
+        task_console_printf("eeprom disable\n");
+        task_console_printf("eeprom enable\n");
+        return;
+    }
+
+    uint16_t address;
+    uint8_t  data[4], count;
+
+    if (!parse_eeprom_write_args(args, &address, data, &count)) {
+        task_console_printf("Usage: eeprom write <address> <data0> [data1] [data2] [data3]\n");
+        return;
+    }
+
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_EEPROM;
+    request.eeprom.cmd = EEPROM_CMD_WRITE_BYTE;
+    request.response_queue = cli_response_queue;
+
+
+    for (int i = 0; i < (int)count; i++) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+
+        request.eeprom.address = address;
+        request.eeprom.value = data[i];
+
+        if (xQueueSend(xQueue_EEPROM, &request, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: failed to send EEPROM request\n\r");
+            return;
+        }
+    
+        if (xQueueReceive(cli_response_queue, &response, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: no valid EEPROM response received\n\r");
+            return;
+        }
+
+        task_console_printf("Data (%x) at address %x written!", address, data[i]);
+
+        address = 0x00 + i;
+    }
+
+ }
+
+ void cli_eeprom_disable(char *args){ 
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage:\n eeprom read <address> <length>\n");
+        task_console_printf("eeprom write <address> <data0>\n");
+        task_console_printf("eeprom write <address> <data0> <data1>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2> <data3>\n");
+        task_console_printf("eeprom disable\n");
+        task_console_printf("eeprom enable\n");
+        return;
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_EEPROM;
+    request.eeprom.cmd = EEPROM_CMD_DISABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_EEPROM, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send EEPROM request\n\r");
+        return;
+    }
+
+    task_console_printf("EEPROM Disabled!");
+
+ }
+
+ void cli_eeprom_enable(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    if (args == NULL) {
+        task_console_printf("Usage:\n eeprom read <address> <length>\n");
+        task_console_printf("eeprom write <address> <data0>\n");
+        task_console_printf("eeprom write <address> <data0> <data1>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2>\n");
+        task_console_printf("eeprom write <address> <data0> <data1> <data2> <data3>\n");
+        task_console_printf("eeprom disable\n");
+        task_console_printf("eeprom enable\n");
+        return;
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_EEPROM;
+    request.eeprom.cmd = EEPROM_CMD_ENABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_EEPROM, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send EEPROM request\n\r");
+        return;
+    }
+
+    task_console_printf("EEPROM Enabled!");
+
+ }
+ */
  /****************************************************************************
  * Function to process a command string and call the appropriate handler
  ****************************************************************************/

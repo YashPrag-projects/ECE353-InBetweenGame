@@ -20,6 +20,8 @@ typedef enum
     EEPROM_CMD_NONE = 0,
     EEPROM_CMD_READ_BYTE,
     EEPROM_CMD_WRITE_BYTE,
+    EEPROM_CMD_DISABLE,
+    EEPROM_CMD_ENABLE
 } eeprom_cmd_t;
 
 typedef struct

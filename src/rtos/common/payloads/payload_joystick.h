@@ -19,6 +19,9 @@
  {
      JOYSTICK_CMD_NONE = 0,
      JOYSTICK_CMD_READ_POSITION,
+     JOYSTICK_CMD_READ_DIRECTION,
+     JOYSTICK_CMD_DISABLE,
+     JOYSTICK_CMD_ENABLE
  } joystick_cmd_t;
 
  typedef struct

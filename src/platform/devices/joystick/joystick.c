@@ -15,7 +15,7 @@
 /*****************************************************************************/
 /* Joystick Macros                                                           */
 /*****************************************************************************/
-#define JOYSTICK_MAX_VALUE          (0xFFFF
+#define JOYSTICK_MAX_VALUE          (0xFFFF)
 #define JOYSTICK_LOWER_THRESHOLD    (0x4000) // 1/4 of the max value
 #define JOYSTICK_UPPER_THRESHOLD    (0xC000) // 3/4 of the max value
 

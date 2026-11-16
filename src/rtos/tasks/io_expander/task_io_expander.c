@@ -41,7 +41,7 @@ void task_io_expander(void *param)
 
 	//check mutex here
 	if (param == NULL) {
-		task_console_printf("ERROR: Mutex is NULL\n\r");
+		task_console_printf("ERROR: I2C Mutex is NULL\n\r");
 		vTaskSuspend(NULL);
 	}
 

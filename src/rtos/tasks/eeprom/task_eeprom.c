@@ -21,7 +21,7 @@
 /******************************************************************************/
 /* Global Variables                                                           */
 /******************************************************************************/
-
+QueueHandle_t xQueue_EEPROM = NULL;
 /******************************************************************************/
 /* Static Function Definitions                                                */
 /******************************************************************************/
@@ -37,9 +37,70 @@
  */
 void task_eeprom(void *param)
 {
-	while (1)
-	{
+	sensor_payload_t request;
+    sensor_payload_t response;
+	bool enabled = true;
+
+	//check mutex here
+	if (param == NULL) {
+		task_console_printf("ERROR: SPI Mutex is NULL\n\r");
+		vTaskSuspend(NULL);
 	}
+
+	xSemaphoreTake(param, portMAX_DELAY);
+	hw_init_eeprom();
+	xSemaphoreGive(param);
+	
+    task_console_printf("Starting EEPROM Task \r\n");
+    while(1)
+    {
+        if (xQueueReceive(xQueue_EEPROM, &request, portMAX_DELAY) == pdTRUE) {
+            switch (request.eeprom.cmd) {
+                case EEPROM_CMD_READ_BYTE:
+					if (!enabled) {
+                        // Disabled
+                        break;
+                    }
+
+					if (request.response_queue == NULL) {
+                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	break;
+                    }
+
+                    response.type = PAYLOAD_TYPE_EEPROM;
+                    response.eeprom.cmd = EEPROM_CMD_READ_BYTE;
+                    response.response_queue = NULL;
+
+					eeprom_read_u8(response.eeprom.address, &response.eeprom.value);
+ 
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+                    break;
+                case EEPROM_CMD_WRITE_BYTE:
+					if (!enabled) {
+                        // Disabled
+                        break;
+                    }
+                    response.type = PAYLOAD_TYPE_EEPROM;
+                    response.eeprom.cmd = EEPROM_CMD_READ_BYTE;
+                    response.response_queue = NULL;
+
+					eeprom_write_u8(response.eeprom.address, response.eeprom.value);
+
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+
+                    break;
+				case EEPROM_CMD_DISABLE:
+					enabled = false;
+                    break;
+				case EEPROM_CMD_ENABLE:
+					enabled = true;
+                    break;
+                default:
+					task_console_printf("ERROR: Unsupported Command Received\n\r");
+                    break;
+            }
+        }
+    }
 }
 
 /**
@@ -51,6 +112,24 @@ void task_eeprom(void *param)
  */
 bool register_task_eeprom(SemaphoreHandle_t SPI_Mutex)
 {
-	return true;
+	xQueue_EEPROM = xQueueCreate(1, sizeof(sensor_payload_t));
+    if (xQueue_EEPROM == NULL) {
+        return false;
+    }
+
+    BaseType_t ret = xTaskCreate(
+        task_eeprom,
+        "IO Expander",
+        TASK_EEPROM_STACK_SIZE,
+        SPI_Mutex,
+        TASK_EEPROM_PRIORITY,
+        NULL
+    );
+
+    if (ret != pdPASS) {
+        return false;
+    }
+
+    return true;
 }	
 #endif

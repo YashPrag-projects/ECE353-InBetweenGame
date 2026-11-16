@@ -20,6 +20,8 @@
  #include <errno.h>
  #include "rtos_common.h"
 
+ extern QueueHandle_t cli_response_queue;
+
  /* Define the CLI command handler type */
  typedef void (*cli_command_handler_t)(char *args);
 
@@ -34,5 +36,6 @@
  bool cli_process_command(char *command);
 
  void cli_print_help(void);
+
 
  #endif
