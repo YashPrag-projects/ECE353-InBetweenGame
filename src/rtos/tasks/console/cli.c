@@ -83,10 +83,10 @@
      {"joy dir", "joy dir <count>\n", cli_joystick_dir},
      {"joy disable", "joy disable\n", cli_joystick_disable},
      {"joy enable", "joy enable\n", cli_joystick_enable},
-     //{"eeprom read", "eeprom read <address> <length>\n", cli_eeprom_read},
-     //{"eeprom write", "eeprom write <data0> [data1] [data2] [data3]\n", cli_eeprom_write},
-     //{"eeprom disable", "eeprom disable\n", cli_eeprom_disable},
-     //{"eeprom enable", "eeprom enable\n", cli_eeprom_enable},
+     {"eeprom read", "eeprom read <address> <length>\n", cli_eeprom_read},
+     {"eeprom write", "eeprom write <data0> [data1] [data2] [data3]\n", cli_eeprom_write},
+     {"eeprom disable", "eeprom disable\n", cli_eeprom_disable},
+     {"eeprom enable", "eeprom enable\n", cli_eeprom_enable},
      {NULL, NULL, NULL} // Null terminate the array
  };
 
@@ -650,7 +650,7 @@ static long get_dir_count_from_string(char *frequency) {
  /****************************************************************************
  * EEPROM
  ****************************************************************************/
- /*
+ 
  static bool parse_hex(char **p, unsigned long *val) {
     char *s = *p + strspn(*p, " ");
 
@@ -725,7 +725,7 @@ static long get_dir_count_from_string(char *frequency) {
 
     uint16_t address, length;
     if (!parse_eeprom_read_args(args, &address, &length)) {
-        task_console_printf("Usage: eeprom read <address> <length>\n");
+        task_console_printf("ERROR: EEPROM is disabled!\n");
         return;
     }
 
@@ -751,9 +751,9 @@ static long get_dir_count_from_string(char *frequency) {
             return;
         }
 
-        task_console_printf("Data Read at Address %x: %x", address, response.eeprom.value);
+        task_console_printf("Data Read at Address %x: %x\n", address, response.eeprom.value);
 
-        address = 0x00 + i;
+        address += 1;
     }
  
  }
@@ -807,9 +807,9 @@ static long get_dir_count_from_string(char *frequency) {
             return;
         }
 
-        task_console_printf("Data (%x) at address %x written!", address, data[i]);
+        task_console_printf("Data (%X) at address %X written!\n", data[i], address);
 
-        address = 0x00 + i;
+        address += 1;
     }
 
  }
@@ -875,7 +875,7 @@ static long get_dir_count_from_string(char *frequency) {
     task_console_printf("EEPROM Enabled!");
 
  }
- */
+ 
  /****************************************************************************
  * Function to process a command string and call the appropriate handler
  ****************************************************************************/

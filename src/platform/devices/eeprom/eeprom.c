@@ -14,6 +14,7 @@
 #include "spi.h"
 #include "imu.h"
 
+
 /******************************************************************************
  * Static Functions
  *****************************************************************************/
@@ -93,7 +94,7 @@ void eeprom_write_u8(uint16_t address, uint8_t data)
     eeprom_wait_for_write();
     eeprom_write_enable();
 
-    uint8_t tx_data[4] = {EEPROM_CMD_WRITE, address & 0xFF00, address & 0x00FF, data}; // MSB = 0
+    uint8_t tx_data[4] = {EEPROM_CMD_WRITE, (address >> 8) & 0xFF, address & 0x00FF, data}; // MSB = 0
     uint8_t rx_data[4];
 
     cyhal_gpio_write(BSP_PIN_EEPROM_CS, 0);
@@ -116,7 +117,7 @@ void eeprom_read_u8(uint16_t address, uint8_t *data)
 
     eeprom_wait_for_write();
 
-    uint8_t tx_data[4] = {EEPROM_CMD_READ, address & 0xFF00, address & 0x00FF, 0x00}; // MSB = 0
+    uint8_t tx_data[4] = {EEPROM_CMD_READ, (address >> 8) & 0xFF, address & 0x00FF, 0x00}; // MSB = 0
     uint8_t rx_data[4];
 
     cyhal_gpio_write(BSP_PIN_EEPROM_CS, 0);

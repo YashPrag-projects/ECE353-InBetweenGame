@@ -89,6 +89,7 @@ QueueHandle_t xQueue_Joystick = NULL;
                     enabled = true;
                     break;
                 default:
+                    task_console_printf("ERROR: Unsupported Command Received\n\r");
                     break;
             }
         }

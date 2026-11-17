@@ -28,7 +28,7 @@
 static char     LESSON_NAME[] = "Fall 2026 - HW03 - Between Sensors";
 cyhal_trng_t    trng_obj;
 
-//SemaphoreHandle_t i2c_mutex = NULL;
+SemaphoreHandle_t i2c_mutex = NULL;
 extern SemaphoreHandle_t LCD_Mutex;
 //extern SemaphoreHandle_t spi_mutex;
 
@@ -84,7 +84,6 @@ static void hw_init(void)
     hw_init_rgb_led_pwm();
     hw_init_buzzer();
     hw_init_lcd();
-    //spi_init();
 }
 
 /******************************************************************************
@@ -99,17 +98,13 @@ static void rtos_init_queues(void)
  ******************************************************************************/
 static void rtos_init_mutexes(void)
 {
-    //i2c_mutex = xSemaphoreCreateMutex();
-
-    /*
+    i2c_mutex = xSemaphoreCreateMutex();
     if(i2c_mutex == NULL)
     {
         // The mutex was not created successfully.  Loop indefinitely 
         while(1);
     }
-
-    xSemaphoreGive(i2c_mutex);
-    */
+    //xSemaphoreGive(i2c_mutex);
 
     LCD_Mutex = xSemaphoreCreateMutex();
     if (LCD_Mutex == NULL) { 
@@ -145,7 +140,7 @@ static void rtos_register_gatekeeper_tasks(void)
     register_task_console();
     //register_task_io_expander(i2c_mutex);
     register_task_joystick();
-    //register_task_eeprom(i2c_mutex);
+    register_task_eeprom(i2c_mutex);
 }
 
 /******************************************************************************

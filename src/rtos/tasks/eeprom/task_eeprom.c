@@ -58,7 +58,7 @@ void task_eeprom(void *param)
             switch (request.eeprom.cmd) {
                 case EEPROM_CMD_READ_BYTE:
 					if (!enabled) {
-                        // Disabled
+                        task_console_printf("ERROR: EEPROM currently disabled\n");
                         break;
                     }
 
@@ -69,25 +69,30 @@ void task_eeprom(void *param)
 
                     response.type = PAYLOAD_TYPE_EEPROM;
                     response.eeprom.cmd = EEPROM_CMD_READ_BYTE;
+                    response.eeprom.address = request.eeprom.address;
                     response.response_queue = NULL;
 
-					eeprom_read_u8(response.eeprom.address, &response.eeprom.value);
+					eeprom_read_u8(request.eeprom.address, &response.eeprom.value);
  
                     xQueueSend(request.response_queue, &response, portMAX_DELAY);
                     break;
                 case EEPROM_CMD_WRITE_BYTE:
 					if (!enabled) {
-                        // Disabled
+                        task_console_printf("ERROR: EEPROM currently disabled\n");
                         break;
                     }
+                    if (request.response_queue == NULL) {
+                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	break;
+                    }
+
                     response.type = PAYLOAD_TYPE_EEPROM;
                     response.eeprom.cmd = EEPROM_CMD_READ_BYTE;
                     response.response_queue = NULL;
 
-					eeprom_write_u8(response.eeprom.address, response.eeprom.value);
+					eeprom_write_u8(request.eeprom.address, request.eeprom.value);
 
                     xQueueSend(request.response_queue, &response, portMAX_DELAY);
-
                     break;
 				case EEPROM_CMD_DISABLE:
 					enabled = false;
