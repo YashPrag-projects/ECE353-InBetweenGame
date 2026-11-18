@@ -19,6 +19,9 @@ typedef enum
 {
     AMBIENT_LIGHT_CMD_NONE = 0,
     AMBIENT_LIGHT_CMD_READ,
+    AMBIENT_LIGHT_CMD_SAMPLE,
+    AMBIENT_LIGHT_CMD_DISABLE,
+    AMBIENT_LIGHT_CMD_ENABLE
 } ambient_light_cmd_t;
 
 typedef struct

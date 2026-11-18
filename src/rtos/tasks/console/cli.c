@@ -25,6 +25,7 @@
  #define IOXP_NUM_LEDS    7
 
  // Ambient Light Macros
+ #define ALS_TIMEOUT_MS  200
  /****************************************************************************
   * Define the command handlers for each CLI command 
   ****************************************************************************/
@@ -72,6 +73,10 @@
  void cli_ioxp_enable(char *args);
 
  //Ambient Light
+ void cli_als_read(char *args);
+ void cli_als_sample(char *args);
+ void cli_als_disable(char *args);
+ void cli_als_enable(char *args);
 
  SemaphoreHandle_t LCD_Mutex = 0;
 
@@ -106,6 +111,10 @@
      {"ioxp button", "ioxp button\n", cli_ioxp_button},
      {"ioxp disable", "ioxp disable\n", cli_ioxp_disable},
      {"ioxp enable", "ioxp enable\n", cli_ioxp_enable},
+     {"als read", "als read\n", cli_als_read},
+     {"als sample", "als sample <count>\n", cli_als_sample},
+     {"als disable", "als disable\n", cli_als_disable},
+     {"als enable", "als enable\n", cli_als_enable},
      {NULL, NULL, NULL} // Null terminate the array
  };
 
@@ -1101,6 +1110,127 @@ static long get_dir_count_from_string(char *frequency) {
     task_console_printf("IO Expander Enabled!\n");
  }
  
+ /****************************************************************************
+ * AMBIENT LIGHT
+ ****************************************************************************/
+ void cli_als_read(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_AMBIENT_LIGHT;
+    request.amb_light.cmd = AMBIENT_LIGHT_CMD_READ;
+    request.response_queue = cli_response_queue;
+
+    xQueueReset(cli_response_queue);
+
+    if (xQueueSend(xQueue_Ambient_Light, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send ambient light request\n\r");
+        return;
+    }
+
+    if (xQueueReceive(cli_response_queue, &response, pdMS_TO_TICKS(ALS_TIMEOUT_MS)) != pdTRUE) {
+        task_console_printf("Error: ambient light sensor disabled or not responding\n\r");
+        return;
+    }
+
+    if (response.type != PAYLOAD_TYPE_AMBIENT_LIGHT) {
+        task_console_printf("Error: ambient light read failed\n\r");
+        return;
+    }
+
+    task_console_printf("Channel 1: %u\n\r", (unsigned int)response.amb_light.value);
+ }
+
+ void cli_als_sample(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    uint32_t count;
+
+    if (!parse_amount(args, &count) || count == 0) {
+        task_console_printf("Usage: als sample <count>\n");
+        return;
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_AMBIENT_LIGHT;
+    request.amb_light.cmd = AMBIENT_LIGHT_CMD_SAMPLE;
+    request.response_queue = cli_response_queue;
+
+    for (uint32_t i = 0; i < count; i++) {
+        vTaskDelay(pdMS_TO_TICKS(500));
+
+        xQueueReset(cli_response_queue);
+
+        if (xQueueSend(xQueue_Ambient_Light, &request, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: failed to send ambient light request\n\r");
+            return;
+        }
+
+        if (xQueueReceive(cli_response_queue, &response, pdMS_TO_TICKS(ALS_TIMEOUT_MS)) != pdTRUE) {
+            task_console_printf("Error: ambient light sensor disabled or not responding\n\r");
+            return;
+        }
+
+        if (response.type != PAYLOAD_TYPE_AMBIENT_LIGHT) {
+            task_console_printf("Error: ambient light read failed\n\r");
+            return;
+        }
+
+        task_console_printf("Sample %u: %u\n\r", (unsigned int)(i + 1), (unsigned int)response.amb_light.value);
+    }
+ }
+
+ void cli_als_disable(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_AMBIENT_LIGHT;
+    request.amb_light.cmd = AMBIENT_LIGHT_CMD_DISABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_Ambient_Light, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send ambient light request\n\r");
+        return;
+    }
+
+    task_console_printf("Ambient Light Disabled!\n");
+ }
+
+ void cli_als_enable(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_AMBIENT_LIGHT;
+    request.amb_light.cmd = AMBIENT_LIGHT_CMD_ENABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_Ambient_Light, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send ambient light request\n\r");
+        return;
+    }
+
+    task_console_printf("Ambient Light Enabled!\n");
+ }
  /****************************************************************************
  * Function to process a command string and call the appropriate handler
  ****************************************************************************/

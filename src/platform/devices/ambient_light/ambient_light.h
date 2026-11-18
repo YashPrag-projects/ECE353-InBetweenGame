@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define AMBIENT_LIGHT_SUBORDINATE_ADDR   0x00
+#define AMBIENT_LIGHT_SUBORDINATE_ADDR   0x29
 
 #define ALS_REG_CONTR           0x80
 #define ALS_REG_MEAS_RATE       0x85

@@ -137,6 +137,7 @@ static void rtos_register_gatekeeper_tasks(void)
     register_task_io_expander(i2c_mutex);
     register_task_joystick();
     register_task_eeprom(spi_mutex);
+    register_task_ambient_light(i2c_mutex);
 }
 
 /******************************************************************************
