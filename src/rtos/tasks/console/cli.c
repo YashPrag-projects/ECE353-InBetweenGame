@@ -753,7 +753,8 @@ static long get_dir_count_from_string(char *frequency) {
 
     uint16_t address, length;
     if (!parse_eeprom_read_args(args, &address, &length)) {
-        task_console_printf("ERROR: EEPROM is disabled!\n");
+        task_console_printf("ERROR: EEPROM is either disabled or usage is wrong!\n");
+        task_console_printf("Usage: eeprom read <address> <length>\n");
         return;
     }
 
@@ -806,6 +807,7 @@ static long get_dir_count_from_string(char *frequency) {
     uint8_t  data[4], count;
 
     if (!parse_eeprom_write_args(args, &address, data, &count)) {
+        task_console_printf("ERROR: EEPROM is either disabled or usage is wrong!\n");
         task_console_printf("Usage: eeprom write <address> <data0> [data1] [data2] [data3]\n");
         return;
     }

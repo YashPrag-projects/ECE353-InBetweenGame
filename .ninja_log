@@ -932,3 +932,9 @@
 650	919	8166775884856918	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	853e3a7316233cce
 55	566	8166790454714326	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/platform/devices/ambient_light/ambient_light.o	ec305f75d420c53b
 567	808	8166790459832596	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	853e3a7316233cce
+3311	3787	8167180584775174	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/platform/devices/ambient_light/ambient_light.o	ec305f75d420c53b
+3789	7803	8167180589526282	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	853e3a7316233cce
+51	624	8167183254006383	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/rtos/tasks/console/cli.o	334db4387d10eabe
+625	860	8167183259755339	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	853e3a7316233cce
+112	605	8167184353216535	C:/Users/yashp/ece353/ece353-f26-yprag/build/Debug/local/src/rtos/tasks/console/cli.o	334db4387d10eabe
+606	799	8167184358153577	build/ece353/Debug/mtb-example-ce240786-empty-app.elf	853e3a7316233cce
