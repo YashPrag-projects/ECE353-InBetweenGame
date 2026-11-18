@@ -22,6 +22,9 @@
 #define IOXP_ADDR_CONFIG                0x03
 #define IOXP_ADDR_INVALID               0xFF
 
+// active low I2C button on P7 
+#define IOXP_MASK_BUTTON   (1 << 7)
+
 #define IOXP_DEFAULT_CONFIG             0x80
 
 

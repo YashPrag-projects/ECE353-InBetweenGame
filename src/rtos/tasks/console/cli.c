@@ -20,6 +20,11 @@
  #define EEPROM_MAX_ADDRESS  0xFFFF
  #define EEPROM_MAX_READ     256
 
+ // IO Expander macros
+ #define IOXP_TIMEOUT_MS  200
+ #define IOXP_NUM_LEDS    7
+
+ // Ambient Light Macros
  /****************************************************************************
   * Define the command handlers for each CLI command 
   ****************************************************************************/
@@ -58,6 +63,13 @@
  void cli_eeprom_enable(char *args);
 
  // IO Expander
+ void cli_ioxp_led_on(char *args);
+ void cli_ioxp_led_off(char *args);
+ void cli_ioxp_led_all_on(char *args);
+ void cli_ioxp_led_all_off(char *args);
+ void cli_ioxp_button(char *args);
+ void cli_ioxp_disable(char *args);
+ void cli_ioxp_enable(char *args);
 
  //Ambient Light
 
@@ -87,6 +99,13 @@
      {"eeprom write", "eeprom write <data0> [data1] [data2] [data3]\n", cli_eeprom_write},
      {"eeprom disable", "eeprom disable\n", cli_eeprom_disable},
      {"eeprom enable", "eeprom enable\n", cli_eeprom_enable},
+     {"ioxp led all on", "ioxp led all on\n", cli_ioxp_led_all_on},
+     {"ioxp led all off", "ioxp led all off\n", cli_ioxp_led_all_off},
+     {"ioxp led on", "ioxp led on <led>\n", cli_ioxp_led_on},
+     {"ioxp led off", "ioxp led off <led>\n", cli_ioxp_led_off},
+     {"ioxp button", "ioxp button\n", cli_ioxp_button},
+     {"ioxp disable", "ioxp disable\n", cli_ioxp_disable},
+     {"ioxp enable", "ioxp enable\n", cli_ioxp_enable},
      {NULL, NULL, NULL} // Null terminate the array
  };
 
@@ -874,6 +893,212 @@ static long get_dir_count_from_string(char *frequency) {
 
     task_console_printf("EEPROM Enabled!");
 
+ }
+
+ /****************************************************************************
+ * IO EXPANDER
+ ****************************************************************************/
+ void cli_ioxp_led_on(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    uint32_t led;
+
+    if (!parse_amount(args, &led) || led >= IOXP_NUM_LEDS) {
+        task_console_printf("Usage: ioxp led on <0-6>\n");
+        return;
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_LED_ON;
+    request.io_expander.value = (uint8_t)led;
+    request.response_queue = cli_response_queue;
+
+    xQueueReset(cli_response_queue);
+
+    if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send IO Expander request\n\r");
+        return;
+    }
+
+    if (xQueueReceive(cli_response_queue, &response, pdMS_TO_TICKS(IOXP_TIMEOUT_MS)) != pdTRUE) {
+        task_console_printf("Error: IO Expander disabled or not responding\n\r");
+        return;
+    }
+
+    task_console_printf("LED %u on\n", (unsigned int)led);
+ }
+
+ void cli_ioxp_led_off(char *args) {
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    uint32_t led;
+
+    if (!parse_amount(args, &led) || led >= IOXP_NUM_LEDS) {
+        task_console_printf("Usage: ioxp led off <0-6>\n");
+        return;
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_LED_OFF;
+    request.io_expander.value = (uint8_t)led;
+    request.response_queue = cli_response_queue;
+
+    xQueueReset(cli_response_queue);
+
+    if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send IO Expander request\n\r");
+        return;
+    }
+
+    if (xQueueReceive(cli_response_queue, &response, pdMS_TO_TICKS(IOXP_TIMEOUT_MS)) != pdTRUE) {
+        task_console_printf("Error: IO Expander disabled or not responding\n\r");
+        return;
+    }
+
+    task_console_printf("LED %u off\n", (unsigned int)led);
+ }
+
+ void cli_ioxp_led_all_on(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_LED_ALL_ON;
+    request.response_queue = cli_response_queue;
+
+    xQueueReset(cli_response_queue);
+
+    if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send IO Expander request\n\r");
+        return;
+    }
+
+    if (xQueueReceive(cli_response_queue, &response, pdMS_TO_TICKS(IOXP_TIMEOUT_MS)) != pdTRUE) {
+        task_console_printf("Error: IO Expander disabled or not responding\n\r");
+        return;
+    }
+
+    task_console_printf("All LEDs on\n");
+ }
+
+ void cli_ioxp_led_all_off(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_LED_ALL_OFF;
+    request.response_queue = cli_response_queue;
+
+    xQueueReset(cli_response_queue);
+
+    if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send IO Expander request\n\r");
+        return;
+    }
+
+    if (xQueueReceive(cli_response_queue, &response, pdMS_TO_TICKS(IOXP_TIMEOUT_MS)) != pdTRUE) {
+        task_console_printf("Error: IO Expander disabled or not responding\n\r");
+        return;
+    }
+
+    task_console_printf("All LEDs off\n");
+ }
+
+ void cli_ioxp_button(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_BUTTON_STATUS;
+    request.response_queue = cli_response_queue;
+
+    xQueueReset(cli_response_queue);
+
+    if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send IO Expander request\n\r");
+        return;
+    }
+
+    if (xQueueReceive(cli_response_queue, &response, pdMS_TO_TICKS(IOXP_TIMEOUT_MS)) != pdTRUE) {
+        task_console_printf("Error: IO Expander disabled or not responding\n\r");
+        return;
+    }
+
+    if (response.io_expander.value) {
+        task_console_printf("Button is PRESSED\n");
+    } else {
+        task_console_printf("Button is NOT pressed\n");
+    }
+ }
+
+ void cli_ioxp_disable(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_DISABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send IO Expander request\n\r");
+        return;
+    }
+
+    task_console_printf("IO Expander Disabled!\n");
+ }
+
+ void cli_ioxp_enable(char *args) {
+    (void)args;
+
+    if (!queueCreated) {
+        makeQueue();
+    }
+
+    sensor_payload_t request;
+
+    request.type = PAYLOAD_TYPE_IOEXPANDER;
+    request.io_expander.cmd = IO_EXPANDER_CMD_ENABLE;
+    request.response_queue = cli_response_queue;
+
+    if (xQueueSend(xQueue_IO_Expander, &request, portMAX_DELAY) != pdTRUE) {
+        task_console_printf("Error: failed to send IO Expander request\n\r");
+        return;
+    }
+
+    task_console_printf("IO Expander Enabled!\n");
  }
  
  /****************************************************************************

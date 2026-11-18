@@ -12,7 +12,6 @@
 #include "task_console.h"
 
 #if defined(ENABLE_FREERTOS_ECE353)
-
 /******************************************************************************/
 /* Function Declarations                                                      */
 /******************************************************************************/
@@ -21,6 +20,7 @@
 /* Global Variables                                                           */
 /******************************************************************************/
 QueueHandle_t xQueue_IO_Expander = NULL;
+uint8_t ioxp_ValueTracker = 0x00;
 /******************************************************************************/
 /* Static Function Definitions                                                */
 /******************************************************************************/
@@ -38,6 +38,7 @@ void task_io_expander(void *param)
 {
 	sensor_payload_t request;
     sensor_payload_t response;
+    bool enabled = true;
 
 	//check mutex here
 	if (param == NULL) {
@@ -54,6 +55,10 @@ void task_io_expander(void *param)
         if (xQueueReceive(xQueue_IO_Expander, &request, portMAX_DELAY) == pdTRUE) {
             switch (request.io_expander.cmd) {
                 case IO_EXPANDER_CMD_READ:
+                    if (!enabled) {
+                        task_console_printf("ERROR: IO Expander currently disabled\n");
+                        break;
+                    }
 					if (request.response_queue == NULL) {
                     	task_console_printf("IO Expander: response queue is NULL!\r\n");
                     	break;
@@ -70,7 +75,137 @@ void task_io_expander(void *param)
                     xQueueSend(request.response_queue, &response, portMAX_DELAY);
                     break;
                 case IO_EXPANDER_CMD_WRITE:
+                    if (!enabled) {
+                        task_console_printf("ERROR: IO Expander currently disabled\n");
+                        break;
+                    }
 					io_expander_write(request.io_expander.value);
+                    break;
+                case IO_EXPANDER_CMD_LED_ON:
+                    if (!enabled) {
+                        task_console_printf("ERROR: IO Expander currently disabled\n");
+                        break;
+                    }
+
+                    if (request.response_queue == NULL) {
+                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	break;
+                    }
+
+                    response.type = PAYLOAD_TYPE_IOEXPANDER;
+                    response.io_expander.cmd = IO_EXPANDER_CMD_LED_ON;
+                    response.response_queue = NULL;
+
+                    ioxp_ValueTracker |= (1 << request.io_expander.value);
+
+                    xSemaphoreTake(param, portMAX_DELAY);
+                    io_expander_write(ioxp_ValueTracker);
+                    xSemaphoreGive(param);
+
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+                    break;
+                case IO_EXPANDER_CMD_LED_OFF:
+                    if (!enabled) {
+                        task_console_printf("ERROR: IO Expander currently disabled\n");
+                        break;
+                    }
+
+                    if (request.response_queue == NULL) {
+                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	break;
+                    }
+
+                    response.type = PAYLOAD_TYPE_IOEXPANDER;
+                    response.io_expander.cmd = IO_EXPANDER_CMD_LED_OFF;
+                    response.response_queue = NULL;
+
+                    ioxp_ValueTracker &= ~(1 << request.io_expander.value);
+
+                    xSemaphoreTake(param, portMAX_DELAY);
+                    io_expander_write(ioxp_ValueTracker);
+                    xSemaphoreGive(param);
+
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+
+                    break;
+                case IO_EXPANDER_CMD_LED_ALL_ON:
+                    if (!enabled) {
+                        task_console_printf("ERROR: IO Expander currently disabled\n");
+                        break;
+                    }
+
+                    if (request.response_queue == NULL) {
+                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	break;
+                    }
+
+                    response.type = PAYLOAD_TYPE_IOEXPANDER;
+                    response.io_expander.cmd = IO_EXPANDER_CMD_LED_ALL_ON;
+                    response.response_queue = NULL;
+
+                    ioxp_ValueTracker = 0x7F;
+
+                    xSemaphoreTake(param, portMAX_DELAY);
+                    io_expander_write(ioxp_ValueTracker);
+                    xSemaphoreGive(param);
+
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+
+                    break;
+                case IO_EXPANDER_CMD_LED_ALL_OFF:
+                    if (!enabled) {
+                        task_console_printf("ERROR: IO Expander currently disabled\n");
+                        break;
+                    }
+
+                    if (request.response_queue == NULL) {
+                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	break;
+                    }
+
+                    response.type = PAYLOAD_TYPE_IOEXPANDER;
+                    response.io_expander.cmd = IO_EXPANDER_CMD_LED_ALL_OFF;
+                    response.response_queue = NULL;
+
+                    ioxp_ValueTracker = 0x00;
+
+                    xSemaphoreTake(param, portMAX_DELAY);
+                    io_expander_write(ioxp_ValueTracker);
+                    xSemaphoreGive(param);
+
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+
+                    break;
+                case IO_EXPANDER_CMD_BUTTON_STATUS:
+                    if (!enabled) {
+                        task_console_printf("ERROR: IO Expander currently disabled\n");
+                        break;
+                    }
+
+                    if (request.response_queue == NULL) {
+                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	break;
+                    }
+
+                    uint8_t port;
+
+                    xSemaphoreTake(param, portMAX_DELAY);
+                    io_expander_read(&port);
+                    xSemaphoreGive(param);
+
+                    response.type = PAYLOAD_TYPE_IOEXPANDER;
+                    response.io_expander.cmd = IO_EXPANDER_CMD_BUTTON_STATUS;
+                    response.io_expander.value = (port & IOXP_MASK_BUTTON) ? 0 : 1;   // active low
+                    response.response_queue = NULL;
+
+                    xQueueSend(request.response_queue, &response, portMAX_DELAY);
+
+                    break;
+                case IO_EXPANDER_CMD_DISABLE:
+                    enabled = false;
+                    break;
+                case IO_EXPANDER_CMD_ENABLE:
+                    enabled = true;
                     break;
                 default:
 					task_console_printf("ERROR: Unsupported Command Received\n\r");

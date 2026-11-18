@@ -63,7 +63,7 @@ void task_eeprom(void *param)
                     }
 
 					if (request.response_queue == NULL) {
-                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	task_console_printf("EEPROM: response queue is NULL!\r\n");
                     	break;
                     }
 
@@ -82,7 +82,7 @@ void task_eeprom(void *param)
                         break;
                     }
                     if (request.response_queue == NULL) {
-                    	task_console_printf("IO Expander: response queue is NULL!\r\n");
+                    	task_console_printf("EEPROM: response queue is NULL!\r\n");
                     	break;
                     }
 

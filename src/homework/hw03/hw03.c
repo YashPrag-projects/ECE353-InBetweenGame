@@ -30,7 +30,7 @@ cyhal_trng_t    trng_obj;
 
 SemaphoreHandle_t i2c_mutex = NULL;
 extern SemaphoreHandle_t LCD_Mutex;
-//extern SemaphoreHandle_t spi_mutex;
+SemaphoreHandle_t spi_mutex = NULL;
 
 
  /******************************************************************************
@@ -104,23 +104,19 @@ static void rtos_init_mutexes(void)
         // The mutex was not created successfully.  Loop indefinitely 
         while(1);
     }
-    //xSemaphoreGive(i2c_mutex);
 
     LCD_Mutex = xSemaphoreCreateMutex();
     if (LCD_Mutex == NULL) { 
         while (true);
     }
 
-    /*
+    
     spi_mutex = xSemaphoreCreateMutex();
-
     if(spi_mutex == NULL)
     {
         while(1);
     }
 
-    xSemaphoreGive(spi_mutex);
-    */
 }
 
 /******************************************************************************
@@ -138,9 +134,9 @@ static void rtos_init_event_groups(void)
 static void rtos_register_gatekeeper_tasks(void)
 {
     register_task_console();
-    //register_task_io_expander(i2c_mutex);
+    register_task_io_expander(i2c_mutex);
     register_task_joystick();
-    register_task_eeprom(i2c_mutex);
+    register_task_eeprom(spi_mutex);
 }
 
 /******************************************************************************
