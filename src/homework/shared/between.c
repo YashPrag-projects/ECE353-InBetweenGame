@@ -65,6 +65,7 @@ void between_deck_shuffle(bool randomize)
         LCD_COLOR_BLACK,
         true
     );    
+
  }
 
  /**
