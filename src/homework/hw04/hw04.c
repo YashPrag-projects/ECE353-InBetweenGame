@@ -264,22 +264,6 @@ static void system_control_task(void *arg)
                 break;
 
             case STATE_STARTUP_MENU:
-                bool coolMaybe = true;
-                for (int i = 0; i < 10; i ++) {
-                    vTaskDelay(pdMS_TO_TICKS(500));
-                    if (coolMaybe) {
-                        lcd_draw_string("SW1: New Game",
-                     BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
-                     BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
-                     LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-                    } else {
-                        lcd_draw_string("SW1: New Game",
-                     BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
-                     BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
-                     LCD_COLOR_CYAN, LCD_COLOR_BLACK);
-                    }
-                }
-
                 lcd_clear_screen(LCD_COLOR_BLACK);
                 
                 between_render_player_funds(player_funds, BETWEEN_PLAYER_FUNDS_COLOR, LCD_COLOR_BLACK);
@@ -307,16 +291,30 @@ static void system_control_task(void *arg)
 
             case STATE_WAIT_FOR_BET:
                 /* Evaluate the event bits and determine the next state */
-                while (!((RTOS_EVENT_SW3_PRESSED & event_bits) == RTOS_EVENT_SW3_PRESSED)) {
-                    if ((RTOS_EVENT_SW1_PRESSED & event_bits) == RTOS_EVENT_SW1_PRESSED) {
-                        player_bet += 50;
+                bool done = false;
+                xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
+                
+                while (!done) {
+                    EventBits_t bet_bits = xEventGroupWaitBits(RTOS_EventGroup,
+                                        SYSTEM_EVENT_MASK,   /* Just an Example.  Modify as needed */
+                                        pdTRUE, 
+                                        pdFALSE, 
+                                        portMAX_DELAY);
+                    
+                    if ((RTOS_EVENT_SW1_PRESSED & bet_bits) == RTOS_EVENT_SW1_PRESSED) {
+                        if (player_bet < player_funds) {
+                            player_bet += 50;
+                        }
                         between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
-                    } else if ((RTOS_EVENT_SW2_PRESSED & event_bits) == RTOS_EVENT_SW2_PRESSED) {
-                        player_bet -= 50;
+                    } else if ((RTOS_EVENT_SW2_PRESSED & bet_bits) == RTOS_EVENT_SW2_PRESSED) {
+                        if (player_bet >= 50) {
+                            player_bet -= 50;
+                        }
                         between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
+                    } else if ((RTOS_EVENT_SW3_PRESSED & bet_bits) == RTOS_EVENT_SW3_PRESSED) {
+                        done = true;
                     }
                 }
-
 
                 state = STATE_DEAL_USER_CARD;
                 break;
@@ -341,8 +339,6 @@ static void hw04_show_state(void)
     sequence_index = 0;
     player_funds   = HW01_STARTING_PLAYER_FUNDS;
     next_location  = BETWEEN_CARD_LOCATION_LEFT;
-
-    lcd_clear_screen(LCD_COLOR_BLACK);
 
     int suit1 = (int)cyhal_trng_generate(&trng_obj) % 4;
     int rank1 = (int)cyhal_trng_generate(&trng_obj) % 13;
