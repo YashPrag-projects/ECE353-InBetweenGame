@@ -14,6 +14,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// HW04 Methods
+void lcd_set_brightness(uint8_t pct);
+uint8_t lcd_get_brightness(void);
+
 /**
  * @brief Clears the entire screen with the provided color
  * @param bColor Color to paint the entire screen with

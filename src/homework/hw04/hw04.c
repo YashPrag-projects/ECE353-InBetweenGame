@@ -28,15 +28,24 @@
 #define HW01_STARTING_PLAYER_FUNDS  BETWEEN_PLAYER_STARTING_FUNDS
 #define HW01_STARTING_BANK_FUNDS    BETWEEN_BANK_STARTING_FUNDS
 #define HW01_STARTING_BET           BETWEEN_MIN_BET
-#define HW01_FUNDS_INCREMENT        100
 
-#define HW01_SEQUENCE_LENGTH        52
+#define BET_STEP                    50
+
+/* Where the round result text is drawn (right side, above the cards). Tune if needed. */
+#define RESULT_COORD_X              200
+#define RESULT_COORD_Y              60
+#define PROMPT_COORD_X              200
+#define PROMPT_COORD_Y              90
+
+/* Ambient light brightness mode */
+#define ALS_COVERED_MAX             50      /* reading below this = sensor covered (tune) */
+#define ALS_FAR_MIN                 2000    /* reading at/above this = full brightness (tune) */
+#define ALS_COVER_TIME_MS           2000
+#define ALS_POLL_MS                 100
+#define BRIGHTNESS_MIN_PCT          10
 
 /**
- * @brief I would strongly recommend that you use a state machine to 
- * implement the system control task.  The following states are provided as
- * an example. You are free to implement your own state machine and add/remove
- * any additional states if you would like.
+ * @brief State machine for the system control task.
  */
 typedef enum {
     STATE_INIT = 0,
@@ -45,12 +54,13 @@ typedef enum {
     STATE_DEAL_CARDS,
     STATE_WAIT_FOR_BET,
     STATE_DEAL_USER_CARD,
+    STATE_SHOW_RESULT,
     STATE_GAME_OVER
 } system_control_state_t;
 
 /*
  * Example structure used to store persistent game data.
- * You will need to add additional fields to this structure 
+ * You will need to add additional fields to this structure
  * to store the data that you need to persist between power cycles.
  */
 typedef struct
@@ -59,25 +69,28 @@ typedef struct
 } game_save_data_t;
 
 /******************************************************************************
- * Global variables                                                           
+ * Global variables
  ******************************************************************************/
 static char     LESSON_NAME[] = "Fall 2026 - HW04 - Between - The Whole Shabang!";
 cyhal_trng_t    trng_obj;
-
-bool gameStart = true;
 
 /* MUTEXES */
 extern SemaphoreHandle_t LCD_Mutex;
 SemaphoreHandle_t i2c_mutex = NULL;
 
-static volatile bool sw1_press_pending = false;
+/* Queue the system control task uses to get replies from the ambient light gatekeeper */
+static QueueHandle_t als_response_queue = NULL;
 
 /* Game state */
-static uint16_t sequence_index = 0;
-static uint32_t player_funds   = HW01_STARTING_PLAYER_FUNDS;
+static uint32_t player_funds = HW01_STARTING_PLAYER_FUNDS;
 static uint32_t player_bet   = HW01_STARTING_BET;
 static uint32_t bank_funds   = HW01_STARTING_BANK_FUNDS;
-static between_card_location_t next_location = BETWEEN_CARD_LOCATION_LEFT;
+
+/* Indexes into sequence_suits / sequence_ranks. rank1 < rank2 always. */
+static int suit1 = 0;
+static int suit2 = 0;
+static int rank1 = 0;
+static int rank2 = 0;
 
 static const card_suit_t sequence_suits[4] =
 {
@@ -92,7 +105,7 @@ static const card_rank_t sequence_ranks[13] =
 };
 
 /******************************************************************************
- * Function prototypes 
+ * Function prototypes
  ******************************************************************************/
 static void hw_init(void);
 static void rtos_init_queues(void);
@@ -104,9 +117,10 @@ static void rtos_register_application_tasks(void);
 
 static void system_control_task(void *arg);
 
-
-static void hw04_show_state(void);
-static int determine_player_direction(void);
+static void deal_two_cards(void);
+static void redraw_game_screen(void);
+static bool als_read(uint16_t *value);
+static void brightness_adjust(void);
 
 /******************************************************************************
  * Used to initialize and start the system
@@ -135,7 +149,7 @@ void  application_start(void)
 }
 
 /******************************************************************************
- * The initialization of the hardware is done in this function.  
+ * The initialization of the hardware is done in this function.
  ******************************************************************************/
 static void hw_init(void)
 {
@@ -147,10 +161,14 @@ static void hw_init(void)
 }
 
 /******************************************************************************
- * Any Non-Gatekeeper RTOS Queues should be initialized in this function. 
+ * Any Non-Gatekeeper RTOS Queues should be initialized in this function.
  ******************************************************************************/
 static void rtos_init_queues(void)
 {
+    als_response_queue = xQueueCreate(1, sizeof(sensor_payload_t));
+    if (als_response_queue == NULL) {
+        while (1);
+    }
 }
 
 /******************************************************************************
@@ -164,10 +182,10 @@ static void rtos_init_mutexes(void)
     }
 
     i2c_mutex = xSemaphoreCreateMutex();
-    if(i2c_mutex == NULL)
+    if (i2c_mutex == NULL)
     {
-        // The mutex was not created successfully.  Loop indefinitely 
-        while(1);
+        /* The mutex was not created successfully.  Loop indefinitely */
+        while (1);
     }
 }
 
@@ -179,9 +197,8 @@ static void rtos_init_event_groups(void)
     rtos_events_init();
 }
 
-
 /******************************************************************************
- * The registration of Gatekeeper tasks is done in this function.   
+ * The registration of Gatekeeper tasks is done in this function.
  ******************************************************************************/
 static void rtos_register_gatekeeper_tasks(void)
 {
@@ -209,120 +226,243 @@ static void rtos_register_application_tasks(void)
 
 #define SYSTEM_EVENT_MASK (RTOS_EVENT_SW1_PRESSED | RTOS_EVENT_SW2_PRESSED | RTOS_EVENT_SW3_PRESSED | RTOS_EVENT_AMBIENT_LIGHT_STATUS)
 
-/* This is an example of a system control task that implements a simple state machine 
-    * to control the flow of the game. You will transition between states when you detect events
-    * or receive requests from the gatekeeper tasks. 
-    *
-    * You are free to implement your system control task in any way you would like, but I would strongly 
-    * recommend that you use a state machine to implement the system control task.
-    */
+/******************************************************************************
+ * System control task: state machine for the game.
+ *
+ * Each state waits for input only where it needs it, so a state change never
+ * needs an extra button press and no state spins without blocking.
+ ******************************************************************************/
 static void system_control_task(void *arg)
 {
+    (void)arg;
+
     system_control_state_t state = STATE_INIT;
     EventBits_t event_bits;
 
+    /* Round results, kept between STATE_DEAL_USER_CARD and STATE_SHOW_RESULT */
+    char result_text[24];
+
     while(1)
     {
-        event_bits = xEventGroupWaitBits(RTOS_EventGroup,
-                                        SYSTEM_EVENT_MASK,   /* Just an Example.  Modify as needed */
-                                        pdTRUE, 
-                                        pdFALSE, 
-                                        portMAX_DELAY);
-
         switch(state)
         {
             case STATE_INIT:
-                /* Evaluate the event bits and determine the next state */
                 xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
                 between_render_start_screen();
                 xSemaphoreGive(LCD_Mutex);
 
                 vTaskDelay(pdMS_TO_TICKS(1000));
 
+                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
                 lcd_clear_screen(LCD_COLOR_BLACK);
-
                 lcd_draw_string("SW1: New Game",
                      BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
                      BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
                      LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-            
                 lcd_draw_string("SW2: Continue Game",
                      BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
                      BETWEEN_PLAYER_FUNDS_COORD_Y + 90,
                      LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+                xSemaphoreGive(LCD_Mutex);
 
-                while (!((RTOS_EVENT_SW1_PRESSED & event_bits) == RTOS_EVENT_SW1_PRESSED) || !((RTOS_EVENT_SW2_PRESSED & event_bits) == RTOS_EVENT_SW2_PRESSED)) {
-                    if ((event_bits & RTOS_EVENT_SW1_PRESSED) == RTOS_EVENT_SW1_PRESSED) {
-                        state = STATE_STARTUP_MENU;
-                        break;
-                    } else if ((event_bits & RTOS_EVENT_SW2_PRESSED) == RTOS_EVENT_SW2_PRESSED) {
-                        state = STATE_LOAD_EEPROM_DATA;
-                        break;
-                    }
+                /* Drop any presses that happened during the splash screen */
+                xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
+
+                /* Block until SW1 or SW2 is pressed (no spinning) */
+                event_bits = xEventGroupWaitBits(RTOS_EventGroup,
+                                                 RTOS_EVENT_SW1_PRESSED | RTOS_EVENT_SW2_PRESSED,
+                                                 pdTRUE,
+                                                 pdFALSE,
+                                                 portMAX_DELAY);
+
+                if (event_bits & RTOS_EVENT_SW1_PRESSED) {
+                    state = STATE_STARTUP_MENU;
+                } else {
+                    state = STATE_LOAD_EEPROM_DATA;
                 }
-
                 break;
 
             case STATE_STARTUP_MENU:
-                lcd_clear_screen(LCD_COLOR_BLACK);
-                
-                between_render_player_funds(player_funds, BETWEEN_PLAYER_FUNDS_COLOR, LCD_COLOR_BLACK);
-                between_render_bank_funds(bank_funds, BETWEEN_BANK_FUNDS_COLOR, LCD_COLOR_BLACK);
-                between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
+                /* New game: reset the game data */
+                player_funds = HW01_STARTING_PLAYER_FUNDS;
+                bank_funds   = HW01_STARTING_BANK_FUNDS;
+                player_bet   = HW01_STARTING_BET;
 
                 state = STATE_DEAL_CARDS;
-                
                 break;
 
             case STATE_LOAD_EEPROM_DATA:
-                /* Evaluate the event bits and determine the next state */
-
+                /* TODO: load the saved game from the EEPROM gatekeeper.
+                 * Until that exists, Continue behaves like the current in-RAM values. */
                 state = STATE_DEAL_CARDS;
                 break;
 
             case STATE_DEAL_CARDS:
-                /* Evaluate the event bits and determine the next state */
-                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-                hw04_show_state();
-                xSemaphoreGive(LCD_Mutex);
+                /* Keep the bet legal for the current funds */
+                if (player_bet > player_funds) {
+                    player_bet = player_funds;
+                }
+                if (player_bet > bank_funds) {
+                    player_bet = bank_funds;
+                }
+                if (player_bet < BET_STEP) {
+                    player_bet = BET_STEP;
+                }
+
+                deal_two_cards();
+                redraw_game_screen();
 
                 state = STATE_WAIT_FOR_BET;
                 break;
 
-            case STATE_WAIT_FOR_BET:
-                /* Evaluate the event bits and determine the next state */
+            case STATE_WAIT_FOR_BET: {
                 bool done = false;
+                bool covering = false;
+                TickType_t covered_since = 0;
+                uint16_t light;
+
                 xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
-                
+
                 while (!done) {
                     EventBits_t bet_bits = xEventGroupWaitBits(RTOS_EventGroup,
-                                        SYSTEM_EVENT_MASK,   /* Just an Example.  Modify as needed */
-                                        pdTRUE, 
-                                        pdFALSE, 
-                                        portMAX_DELAY);
-                    
-                    if ((RTOS_EVENT_SW1_PRESSED & bet_bits) == RTOS_EVENT_SW1_PRESSED) {
-                        if (player_bet < player_funds) {
-                            player_bet += 50;
+                                                RTOS_EVENT_SW1_PRESSED | RTOS_EVENT_SW2_PRESSED | RTOS_EVENT_SW3_PRESSED,
+                                                pdTRUE,
+                                                pdFALSE,
+                                                pdMS_TO_TICKS(ALS_POLL_MS));
+
+                    /* Timeout with no button press: check the light sensor */
+                    if (bet_bits == 0) {
+                        if (als_read(&light) && light < ALS_COVERED_MAX) {
+                            if (!covering) {
+                                covering = true;
+                                covered_since = xTaskGetTickCount();
+                            } else if ((xTaskGetTickCount() - covered_since) >= pdMS_TO_TICKS(ALS_COVER_TIME_MS)) {
+                                covering = false;
+                                brightness_adjust();
+                                xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
+                            }
+                        } else {
+                            covering = false;
                         }
-                        between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
-                    } else if ((RTOS_EVENT_SW2_PRESSED & bet_bits) == RTOS_EVENT_SW2_PRESSED) {
-                        if (player_bet >= 50) {
-                            player_bet -= 50;
+                        continue;
+                    }
+
+                    if (bet_bits & RTOS_EVENT_SW1_PRESSED) {
+                        if ((player_bet + BET_STEP <= player_funds) &&
+                            (player_bet + BET_STEP <= bank_funds)) {
+                            player_bet += BET_STEP;
                         }
+                    }
+
+                    if (bet_bits & RTOS_EVENT_SW2_PRESSED) {
+                        if (player_bet > BET_STEP) {
+                            player_bet -= BET_STEP;
+                        }
+                    }
+
+                    if (bet_bits & (RTOS_EVENT_SW1_PRESSED | RTOS_EVENT_SW2_PRESSED)) {
+                        xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
                         between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
-                    } else if ((RTOS_EVENT_SW3_PRESSED & bet_bits) == RTOS_EVENT_SW3_PRESSED) {
+                        xSemaphoreGive(LCD_Mutex);
+                    }
+
+                    if (bet_bits & RTOS_EVENT_SW3_PRESSED) {
                         done = true;
                     }
                 }
 
                 state = STATE_DEAL_USER_CARD;
                 break;
-            case STATE_DEAL_USER_CARD:
-                /* Evaluate the event bits and determine the next state */
+            }
 
-                state = STATE_GAME_OVER;
+            case STATE_DEAL_USER_CARD: {
+                int suit3 = cyhal_trng_generate(&trng_obj) % 4;
+                int rank3 = cyhal_trng_generate(&trng_obj) % 13;
+
+                card_t card3 =
+                {
+                    .suit         = sequence_suits[suit3],
+                    .rank         = sequence_ranks[rank3],
+                    .hidden       = false,
+                    .card_bcolor  = LCD_COLOR_WHITE,
+                    .border_color = LCD_COLOR_BLUE,
+                };
+
+                /* The player wins only if the third card is strictly between the first two */
+                bool win = (rank1 < rank3) && (rank3 < rank2);
+
+                if (win) {
+                    player_funds += player_bet;
+                    bank_funds   -= player_bet;
+                    snprintf(result_text, sizeof(result_text), "WIN +%lu", (unsigned long)player_bet);
+                } else {
+                    player_funds -= player_bet;
+                    bank_funds   += player_bet;
+                    snprintf(result_text, sizeof(result_text), "LOSE -%lu", (unsigned long)player_bet);
+                }
+
+                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
+                between_render_card(&card3, BETWEEN_CARD_LOCATION_CENTER);
+                between_render_player_funds(player_funds, BETWEEN_PLAYER_FUNDS_COLOR, LCD_COLOR_BLACK);
+                between_render_bank_funds(bank_funds, BETWEEN_BANK_FUNDS_COLOR, LCD_COLOR_BLACK);
+                lcd_draw_string(result_text,
+                                RESULT_COORD_X, RESULT_COORD_Y,
+                                win ? LCD_COLOR_GREEN : LCD_COLOR_RED, LCD_COLOR_BLACK);
+                lcd_draw_string("SW1: Next",
+                                PROMPT_COORD_X, PROMPT_COORD_Y,
+                                LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+                xSemaphoreGive(LCD_Mutex);
+
+                state = STATE_SHOW_RESULT;
                 break;
+            }
+
+            case STATE_SHOW_RESULT:
+                xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
+
+                xEventGroupWaitBits(RTOS_EventGroup,
+                                    RTOS_EVENT_SW1_PRESSED,
+                                    pdTRUE,
+                                    pdFALSE,
+                                    portMAX_DELAY);
+
+                if ((player_funds < BET_STEP) || (bank_funds < BET_STEP)) {
+                    state = STATE_GAME_OVER;
+                } else {
+                    state = STATE_DEAL_CARDS;
+                }
+                break;
+
+            case STATE_GAME_OVER:
+                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
+                lcd_clear_screen(LCD_COLOR_BLACK);
+                lcd_draw_string("GAME OVER",
+                     BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
+                     BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
+                     LCD_COLOR_RED, LCD_COLOR_BLACK);
+                xSemaphoreGive(LCD_Mutex);
+
+                vTaskDelay(pdMS_TO_TICKS(2000));
+
+                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
+                lcd_clear_screen(LCD_COLOR_BLACK);
+                lcd_draw_string("SW1: New Game",
+                     BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
+                     BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
+                     LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+                xSemaphoreGive(LCD_Mutex);
+
+                xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
+
+                xEventGroupWaitBits(RTOS_EventGroup,
+                                    RTOS_EVENT_SW1_PRESSED,
+                                    pdTRUE,
+                                    pdFALSE,
+                                    portMAX_DELAY);
+
+                state = STATE_STARTUP_MENU;
+                break;
+
             default:
                 /* This should never happen */
                 configASSERT(0);
@@ -330,19 +470,35 @@ static void system_control_task(void *arg)
     }
 }
 
-/**
- * @brief
- *  Deals cards
- */
-static void hw04_show_state(void)
+/******************************************************************************
+ * Picks the first two cards. rank1 is always lower than rank2, so the
+ * "between" test only has to check one direction.
+ ******************************************************************************/
+static void deal_two_cards(void)
 {
-    sequence_index = 0;
-    player_funds   = HW01_STARTING_PLAYER_FUNDS;
-    next_location  = BETWEEN_CARD_LOCATION_LEFT;
+    suit1 = cyhal_trng_generate(&trng_obj) % 4;
+    rank1 = cyhal_trng_generate(&trng_obj) % 13;
 
-    int suit1 = (int)cyhal_trng_generate(&trng_obj) % 4;
-    int rank1 = (int)cyhal_trng_generate(&trng_obj) % 13;
+    suit2 = cyhal_trng_generate(&trng_obj) % 4;
+    rank2 = cyhal_trng_generate(&trng_obj) % 13;
+    while (rank2 == rank1) {
+        rank2 = cyhal_trng_generate(&trng_obj) % 13;
+    }
 
+    if (rank1 > rank2) {
+        int temp;
+
+        temp = rank1;  rank1 = rank2;  rank2 = temp;
+        temp = suit1;  suit1 = suit2;  suit2 = temp;
+    }
+}
+
+/******************************************************************************
+ * Clears the screen and draws funds, bank, bet and the first two cards.
+ * Takes the LCD mutex itself, so the caller must not be holding it.
+ ******************************************************************************/
+static void redraw_game_screen(void)
+{
     card_t card1 =
     {
         .suit         = sequence_suits[suit1],
@@ -351,14 +507,6 @@ static void hw04_show_state(void)
         .card_bcolor  = LCD_COLOR_WHITE,
         .border_color = LCD_COLOR_BLUE,
     };
-    between_render_card(&card1, next_location);
-
-    int suit2 = (int)cyhal_trng_generate(&trng_obj) % 4;
-    int rank2 = (int)cyhal_trng_generate(&trng_obj) % 13;
-    while (rank2 == rank1) {
-        rank2 = (int)cyhal_trng_generate(&trng_obj) % 13;
-    }
-    next_location  = BETWEEN_CARD_LOCATION_RIGHT;
 
     card_t card2 =
     {
@@ -369,8 +517,104 @@ static void hw04_show_state(void)
         .border_color = LCD_COLOR_BLUE,
     };
 
-    between_render_card(&card2, next_location);
+    xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
+    lcd_clear_screen(LCD_COLOR_BLACK);
+    between_render_player_funds(player_funds, BETWEEN_PLAYER_FUNDS_COLOR, LCD_COLOR_BLACK);
+    between_render_bank_funds(bank_funds, BETWEEN_BANK_FUNDS_COLOR, LCD_COLOR_BLACK);
+    between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
+    between_render_card(&card1, BETWEEN_CARD_LOCATION_LEFT);
+    between_render_card(&card2, BETWEEN_CARD_LOCATION_RIGHT);
+    xSemaphoreGive(LCD_Mutex);
+}
 
+/******************************************************************************
+ * Asks the ambient light gatekeeper for one Channel 1 reading.
+ ******************************************************************************/
+static bool als_read(uint16_t *value)
+{
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_AMBIENT_LIGHT;
+    request.amb_light.cmd = AMBIENT_LIGHT_CMD_READ;
+    request.response_queue = als_response_queue;
+
+    xQueueReset(als_response_queue);
+
+    if (xQueueSend(xQueue_Ambient_Light, &request, pdMS_TO_TICKS(50)) != pdTRUE) {
+        return false;
+    }
+
+    if (xQueueReceive(als_response_queue, &response, pdMS_TO_TICKS(200)) != pdTRUE) {
+        return false;
+    }
+
+    if (response.type != PAYLOAD_TYPE_AMBIENT_LIGHT) {
+        return false;
+    }
+
+    *value = response.amb_light.value;
+    return true;
+}
+
+/******************************************************************************
+ * Brightness methods that use the ambient light sensor
+ ******************************************************************************/
+static void brightness_adjust(void)
+{
+    char buffer[24];
+    uint16_t reading;
+
+    /* Ignore any SW3 press from before this mode started */
+    xEventGroupClearBits(RTOS_EventGroup, RTOS_EVENT_SW3_PRESSED);
+
+    xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
+    lcd_clear_screen(LCD_COLOR_BLACK);
+    lcd_draw_string("Move finger away to",
+                    BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y,
+                    LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+    lcd_draw_string("brighten. SW3 to set.",
+                    BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y + 30,
+                    LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+    xSemaphoreGive(LCD_Mutex);
+
+    while (1) {
+        EventBits_t bits = xEventGroupWaitBits(RTOS_EventGroup,
+                                               RTOS_EVENT_SW3_PRESSED,
+                                               pdTRUE,
+                                               pdFALSE,
+                                               pdMS_TO_TICKS(ALS_POLL_MS));
+
+        if (bits & RTOS_EVENT_SW3_PRESSED) {
+            break;      /* the brightness stays at the last preview value */
+        }
+
+        if (als_read(&reading)) {
+            uint32_t r = reading;
+
+            if (r < ALS_COVERED_MAX) {
+                r = ALS_COVERED_MAX;
+            }
+            if (r > ALS_FAR_MIN) {
+                r = ALS_FAR_MIN;
+            }
+
+            uint32_t pct = BRIGHTNESS_MIN_PCT +
+                ((r - ALS_COVERED_MAX) * (100 - BRIGHTNESS_MIN_PCT)) / (ALS_FAR_MIN - ALS_COVERED_MAX);
+
+            lcd_set_brightness((uint8_t)pct);
+
+            snprintf(buffer, sizeof(buffer), "Brightness: %3u%%", (unsigned int)pct);
+
+            xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
+            lcd_draw_string(buffer,
+                            BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y + 80,
+                            LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+            xSemaphoreGive(LCD_Mutex);
+        }
+    }
+
+    redraw_game_screen();
 }
 
 #endif
