@@ -77,9 +77,10 @@ cyhal_trng_t    trng_obj;
 /* MUTEXES */
 extern SemaphoreHandle_t LCD_Mutex;
 SemaphoreHandle_t i2c_mutex = NULL;
+SemaphoreHandle_t spi_mutex = NULL;
 
 /* Queue the system control task uses to get replies from the ambient light gatekeeper */
-static QueueHandle_t als_response_queue = NULL;
+static QueueHandle_t response_queue = NULL;
 
 /* Game state */
 static uint32_t player_funds = HW01_STARTING_PLAYER_FUNDS;
@@ -91,6 +92,8 @@ static int suit1 = 0;
 static int suit2 = 0;
 static int rank1 = 0;
 static int rank2 = 0;
+static int suit3 = 0;
+static int rank3 = 0;
 
 static const card_suit_t sequence_suits[4] =
 {
@@ -103,6 +106,9 @@ static const card_rank_t sequence_ranks[13] =
     CARD_RANK_7, CARD_RANK_8, CARD_RANK_9, CARD_RANK_10, CARD_RANK_J,
     CARD_RANK_Q, CARD_RANK_K, CARD_RANK_A
 };
+
+int eeprom_storage[10] = {};
+int game_state = 0;
 
 /******************************************************************************
  * Function prototypes
@@ -121,6 +127,10 @@ static void deal_two_cards(void);
 static void redraw_game_screen(void);
 static bool als_read(uint16_t *value);
 static void brightness_adjust(void);
+
+static void store_data(void);
+static void write_data(int count);
+static void read_data(int count);
 
 /******************************************************************************
  * Used to initialize and start the system
@@ -165,8 +175,8 @@ static void hw_init(void)
  ******************************************************************************/
 static void rtos_init_queues(void)
 {
-    als_response_queue = xQueueCreate(1, sizeof(sensor_payload_t));
-    if (als_response_queue == NULL) {
+    response_queue = xQueueCreate(1, sizeof(sensor_payload_t));
+    if (response_queue == NULL) {
         while (1);
     }
 }
@@ -183,6 +193,13 @@ static void rtos_init_mutexes(void)
 
     i2c_mutex = xSemaphoreCreateMutex();
     if (i2c_mutex == NULL)
+    {
+        /* The mutex was not created successfully.  Loop indefinitely */
+        while (1);
+    }
+
+    spi_mutex = xSemaphoreCreateMutex();
+    if (spi_mutex == NULL)
     {
         /* The mutex was not created successfully.  Loop indefinitely */
         while (1);
@@ -207,6 +224,7 @@ static void rtos_register_gatekeeper_tasks(void)
     register_task_lcd();
     register_task_ambient_light(i2c_mutex);
     register_task_joystick();
+    register_task_eeprom(spi_mutex);
 }
 
 /******************************************************************************
@@ -239,7 +257,6 @@ static void system_control_task(void *arg)
     system_control_state_t state = STATE_INIT;
     EventBits_t event_bits;
 
-    /* Round results, kept between STATE_DEAL_USER_CARD and STATE_SHOW_RESULT */
     char result_text[24];
 
     while(1)
@@ -292,13 +309,42 @@ static void system_control_task(void *arg)
                 break;
 
             case STATE_LOAD_EEPROM_DATA:
-                /* TODO: load the saved game from the EEPROM gatekeeper.
-                 * Until that exists, Continue behaves like the current in-RAM values. */
-                state = STATE_DEAL_CARDS;
-                break;
+                if (game_state == 0) {
+                    state = STATE_DEAL_CARDS;
+                    read_data(3);
+                    player_bet = eeprom_storage[1];
+                    player_funds = eeprom_storage[2];
+                    bank_funds = eeprom_storage[3];
+                } else if (game_state == 1) {
+                    state = STATE_WAIT_FOR_BET;
+                    read_data(8);
+                    player_bet = eeprom_storage[1];
+                    player_funds = eeprom_storage[2];
+                    bank_funds = eeprom_storage[3];
+                    suit1 = eeprom_storage[4];
+                    rank1 = eeprom_storage[5];
+                    suit2 = eeprom_storage[6];
+                    rank2 = eeprom_storage[7];
+                } else if (game_state == 2) {
+                    state = STATE_SHOW_RESULT;
+                    read_data(10);
+                    player_bet = eeprom_storage[1];
+                    player_funds = eeprom_storage[2];
+                    bank_funds = eeprom_storage[3];
+                    suit1 = eeprom_storage[4];
+                    rank1 = eeprom_storage[5];
+                    suit2 = eeprom_storage[6];
+                    rank2 = eeprom_storage[7];
+                    suit3 = eeprom_storage[8];
+                    rank3 = eeprom_storage[9];
+                } else if (game_state == 3) {
+                    state = STATE_GAME_OVER;
+                }
 
+                break;
             case STATE_DEAL_CARDS:
                 /* Keep the bet legal for the current funds */
+                game_state = 0;
                 if (player_bet > player_funds) {
                     player_bet = player_funds;
                 }
@@ -308,6 +354,8 @@ static void system_control_task(void *arg)
                 if (player_bet < BET_STEP) {
                     player_bet = BET_STEP;
                 }
+
+                store_data();
 
                 deal_two_cards();
                 redraw_game_screen();
@@ -320,6 +368,9 @@ static void system_control_task(void *arg)
                 bool covering = false;
                 TickType_t covered_since = 0;
                 uint16_t light;
+
+                game_state = 1;
+                store_data();
 
                 xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
 
@@ -376,8 +427,9 @@ static void system_control_task(void *arg)
             }
 
             case STATE_DEAL_USER_CARD: {
-                int suit3 = cyhal_trng_generate(&trng_obj) % 4;
-                int rank3 = cyhal_trng_generate(&trng_obj) % 13;
+
+                suit3 = cyhal_trng_generate(&trng_obj) % 4;
+                rank3 = cyhal_trng_generate(&trng_obj) % 13;
 
                 card_t card3 =
                 {
@@ -388,7 +440,6 @@ static void system_control_task(void *arg)
                     .border_color = LCD_COLOR_BLUE,
                 };
 
-                /* The player wins only if the third card is strictly between the first two */
                 bool win = (rank1 < rank3) && (rank3 < rank2);
 
                 if (win) {
@@ -420,6 +471,9 @@ static void system_control_task(void *arg)
             case STATE_SHOW_RESULT:
                 xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
 
+                game_state = 2;
+                store_data();
+
                 xEventGroupWaitBits(RTOS_EventGroup,
                                     RTOS_EVENT_SW1_PRESSED,
                                     pdTRUE,
@@ -434,6 +488,7 @@ static void system_control_task(void *arg)
                 break;
 
             case STATE_GAME_OVER:
+                game_state = 3;
                 xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
                 lcd_clear_screen(LCD_COLOR_BLACK);
                 lcd_draw_string("GAME OVER",
@@ -446,7 +501,7 @@ static void system_control_task(void *arg)
 
                 xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
                 lcd_clear_screen(LCD_COLOR_BLACK);
-                lcd_draw_string("SW1: New Game",
+                lcd_draw_string("SW1: New Game?",
                      BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
                      BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
                      LCD_COLOR_WHITE, LCD_COLOR_BLACK);
@@ -471,8 +526,8 @@ static void system_control_task(void *arg)
 }
 
 /******************************************************************************
- * Picks the first two cards. rank1 is always lower than rank2, so the
- * "between" test only has to check one direction.
+ * Deals 2 cards. The 2nd card must always be higher than the first, so if
+ * it is they swap places.
  ******************************************************************************/
 static void deal_two_cards(void)
 {
@@ -488,8 +543,12 @@ static void deal_two_cards(void)
     if (rank1 > rank2) {
         int temp;
 
-        temp = rank1;  rank1 = rank2;  rank2 = temp;
-        temp = suit1;  suit1 = suit2;  suit2 = temp;
+        temp = rank1;
+        rank1 = rank2;
+        rank2 = temp;
+        temp = suit1;
+        suit1 = suit2;
+        suit2 = temp;
     }
 }
 
@@ -537,15 +596,15 @@ static bool als_read(uint16_t *value)
 
     request.type = PAYLOAD_TYPE_AMBIENT_LIGHT;
     request.amb_light.cmd = AMBIENT_LIGHT_CMD_READ;
-    request.response_queue = als_response_queue;
+    request.response_queue = response_queue;
 
-    xQueueReset(als_response_queue);
+    xQueueReset(response_queue);
 
     if (xQueueSend(xQueue_Ambient_Light, &request, pdMS_TO_TICKS(50)) != pdTRUE) {
         return false;
     }
 
-    if (xQueueReceive(als_response_queue, &response, pdMS_TO_TICKS(200)) != pdTRUE) {
+    if (xQueueReceive(response_queue, &response, pdMS_TO_TICKS(200)) != pdTRUE) {
         return false;
     }
 
@@ -617,4 +676,97 @@ static void brightness_adjust(void)
     redraw_game_screen();
 }
 
+/******************************************************************************
+ * Read data into EEPROM
+ ******************************************************************************/
+ static void store_data(void) {
+    eeprom_storage[0] = game_state;
+    int count = 0;
+    if (game_state == 0) {
+        eeprom_storage[1] = player_bet;
+        eeprom_storage[2] = player_funds;
+        eeprom_storage[3] = bank_funds;
+        count = 3;
+    } else if (game_state == 1) {
+        eeprom_storage[1] = player_bet;
+        eeprom_storage[2] = player_funds;
+        eeprom_storage[3] = bank_funds;
+        eeprom_storage[4] = suit1;
+        eeprom_storage[5] = rank1;
+        eeprom_storage[6] = suit2;
+        eeprom_storage[7] = rank2;
+        count = 8;
+    } else if (game_state == 2) {
+        eeprom_storage[1] = player_bet;
+        eeprom_storage[2] = player_funds;
+        eeprom_storage[3] = bank_funds;
+        eeprom_storage[4] = suit1;
+        eeprom_storage[5] = rank1;
+        eeprom_storage[6] = suit2;
+        eeprom_storage[7] = rank2;
+        eeprom_storage[8] = suit3;
+        eeprom_storage[9] = rank3;
+        count = 10;
+    }
+    write_data(count);
+ }
+
+ static void write_data(int count) {
+    uint16_t address = 0x00;
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_EEPROM;
+    request.eeprom.cmd = EEPROM_CMD_WRITE_BYTE;
+    request.response_queue = response_queue;
+
+
+    for (int i = 0; i < count; i++) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+
+        request.eeprom.address = address;
+        request.eeprom.value = (uint8_t)eeprom_storage[i];
+
+        if (xQueueSend(xQueue_EEPROM, &request, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: failed to send EEPROM request\n\r");
+            return;
+        }
+    
+        if (xQueueReceive(response_queue, &response, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: no valid EEPROM response received\n\r");
+            return;
+        }
+        address += 1;
+    }
+ }
+
+ static void read_data(int count) {
+    uint16_t address = 0x00;
+
+    sensor_payload_t request;
+    sensor_payload_t response;
+
+    request.type = PAYLOAD_TYPE_EEPROM;
+    request.eeprom.cmd = EEPROM_CMD_READ_BYTE;
+    request.response_queue = response_queue;
+
+    for (int i = 0; i < count; i++) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+
+        request.eeprom.address = address;
+
+        if (xQueueSend(xQueue_EEPROM, &request, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: failed to send EEPROM request\n\r");
+            return;
+        }
+    
+        if (xQueueReceive(response_queue, &response, portMAX_DELAY) != pdTRUE) {
+            task_console_printf("Error: no valid EEPROM response received\n\r");
+            return;
+        }
+
+        eeprom_storage[i + 1] = (int)response.eeprom.value;
+        address += 1;
+    }
+ }
 #endif
