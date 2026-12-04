@@ -1,66 +1,83 @@
-/**
- * @file task_lcd.c
- * @author Joe Krachey (joe.krachey@wisc.edu)
- * @brief 
- * @version 0.1
- * @date 2026-07-08
- * 
- * 
- */
- #include "task_lcd.h"
+#include "task_lcd.h"
+#include "between.h"
 
 #if defined(ENABLE_FREERTOS_ECE353)
-
-/******************************************************************************/
-/* Function Declarations                                                      */
-/******************************************************************************/
 
 /******************************************************************************/
 /* Global Variables                                                           */
 /******************************************************************************/
 QueueHandle_t xQueue_LCD = NULL;
-/******************************************************************************/
-/* Static Function Definitions                                                */
-/******************************************************************************/
+
+/* Created in the main file. The gatekeeper holds it while drawing so the CLI's
+ * LCD commands (which still draw directly) can't draw at the same time. */
+extern SemaphoreHandle_t LCD_Mutex;
 
 /******************************************************************************/
 /* Public Function Definitions                                                */
 /******************************************************************************/
 
+/**
+ * @brief
+ * LCD gatekeeper. This is the only task the game uses to draw on the LCD.
+ */
 void task_lcd(void *arg)
- {
+{
     sensor_payload_t payload;
+
+    (void)arg;
 
     while(1)
     {
         if (xQueueReceive(xQueue_LCD, &payload, portMAX_DELAY) == pdTRUE) {
+            xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
+
             switch (payload.lcd.cmd) {
                 case LCD_CMD_CLEAR_SCREEN:
-                    lcd_clear_screen(0xFFFF);
+                    lcd_clear_screen(payload.lcd.bcolor);
                     break;
-                case LCD_CMD_DRAW_RECTANGLE:
-                    uint16_t innerWidth = payload.lcd.width - 8;
-                    uint16_t innerHeight = payload.lcd.height - 8;
 
+                case LCD_CMD_DRAW_RECTANGLE:
                     lcd_clear_screen(payload.lcd.bcolor);
 
-                    /* Outer border rectangle — stays whatever border_color the caller set (blue) */
+                    /* Outer border rectangle */
                     lcd_draw_rectangle(payload.lcd.x, payload.lcd.y,
-                                        payload.lcd.width, payload.lcd.height,
-                                        payload.lcd.fcolor, payload.lcd.centered);
+                                       payload.lcd.width, payload.lcd.height,
+                                       payload.lcd.fcolor, payload.lcd.centered);
+                    break;
 
-                    /* Inner face rectangle 
-                    lcd_draw_rectangle(payload.lcd.x, payload.lcd.y,
-                                        innerWidth, innerHeight,
-                                        payload.lcd.fcolor, payload.lcd.centered);
-                    */
-                    break;
                 case LCD_CMD_DRAW_STRING:
-                    lcd_draw_string(payload.lcd.string, payload.lcd.x, payload.lcd.y, payload.lcd.fcolor, payload.lcd.bcolor);
+                    lcd_draw_string((char *)payload.lcd.string,
+                                    payload.lcd.x, payload.lcd.y,
+                                    payload.lcd.fcolor, payload.lcd.bcolor);
                     break;
+
+                case LCD_CMD_DRAW_CARD: {
+                    card_t card =
+                    {
+                        .suit         = (card_suit_t)payload.lcd.card_suit,
+                        .rank         = (card_rank_t)payload.lcd.card_rank,
+                        .hidden       = false,
+                        .card_bcolor  = LCD_COLOR_WHITE,
+                        .border_color = LCD_COLOR_BLUE,
+                    };
+
+                    between_render_card(&card, (between_card_location_t)payload.lcd.card_location);
+                    break;
+                }
+
+                case LCD_CMD_DRAW_START_SCREEN:
+                    between_render_start_screen();
+                    break;
+
+                case LCD_CMD_SET_BRIGHTNESS:
+                    lcd_set_brightness(payload.lcd.brightness);
+                    break;
+
                 default:
                     break;
             }
+
+            xSemaphoreGive(LCD_Mutex);
         }
     }
 }
@@ -74,7 +91,7 @@ bool register_task_lcd(void)
 
     BaseType_t ret = xTaskCreate(
         task_lcd,
-        "Buzzer",
+        "LCD",
         TASK_LCD_STACK_SIZE,
         NULL,
         TASK_LCD_PRIORITY,

@@ -13,6 +13,7 @@
 
 #if (LESSON_NUMBER == 4) && (LESSON_TYPE == HOMEWORK)
 #include <stdio.h>
+#include <string.h>
 #include "bsp.h"
 #include "platform.h"
 #include "freertos_support.h"
@@ -79,7 +80,7 @@ static char     LESSON_NAME[] = "Fall 2026 - HW04 - Between - The Whole Shabang!
 cyhal_trng_t    trng_obj;
 
 /* MUTEXES */
-extern SemaphoreHandle_t LCD_Mutex;
+extern SemaphoreHandle_t LCD_Mutex;     /* created here, used by the LCD gatekeeper and the CLI */
 SemaphoreHandle_t i2c_mutex = NULL;
 SemaphoreHandle_t spi_mutex = NULL;
 
@@ -137,6 +138,17 @@ static void rtos_register_gatekeeper_tasks(void);
 static void rtos_register_application_tasks(void);
 
 static void system_control_task(void *arg);
+
+/* LCD gatekeeper requests */
+static void gk_lcd_send(sensor_payload_t *request);
+static void gk_lcd_clear(void);
+static void gk_lcd_text(const char *text, uint16_t x, uint16_t y, uint16_t fcolor, uint16_t bcolor);
+static void gk_lcd_card(card_suit_t suit, card_rank_t rank, between_card_location_t location);
+static void gk_lcd_start_screen(void);
+static void gk_lcd_brightness(uint8_t pct);
+static void gk_draw_funds(void);
+static void gk_draw_bet(void);
+static void gk_draw_bank(void);
 
 static void deal_two_cards(void);
 static void redraw_game_screen(void);
@@ -269,6 +281,8 @@ static void rtos_register_application_tasks(void)
  *
  * Each state waits for input only where it needs it, so a state change never
  * needs an extra button press and no state spins without blocking.
+ * This task never touches the LCD, EEPROM or ambient light sensor directly.
+ * It only sends requests to their gatekeeper tasks.
  ******************************************************************************/
 static void system_control_task(void *arg)
 {
@@ -282,23 +296,19 @@ static void system_control_task(void *arg)
         switch(state)
         {
             case STATE_INIT:
-                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-                between_render_start_screen();
-                xSemaphoreGive(LCD_Mutex);
+                gk_lcd_start_screen();
 
                 vTaskDelay(pdMS_TO_TICKS(1000));
 
-                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-                lcd_clear_screen(LCD_COLOR_BLACK);
-                lcd_draw_string("SW1: New Game",
+                gk_lcd_clear();
+                gk_lcd_text("SW1: New Game",
                      BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
                      BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
                      LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-                lcd_draw_string("SW2: Continue Game",
+                gk_lcd_text("SW2: Continue Game",
                      BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
                      BETWEEN_PLAYER_FUNDS_COORD_Y + 90,
                      LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-                xSemaphoreGive(LCD_Mutex);
 
                 /* Drop any presses that happened during the splash screen */
                 xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
@@ -461,9 +471,7 @@ static void system_control_task(void *arg)
                     }
 
                     if (bet_bits & (RTOS_EVENT_SW1_PRESSED | RTOS_EVENT_SW2_PRESSED)) {
-                        xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-                        between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
-                        xSemaphoreGive(LCD_Mutex);
+                        gk_draw_bet();
                     }
 
                     if (bet_bits & RTOS_EVENT_SW3_PRESSED) {
@@ -516,23 +524,19 @@ static void system_control_task(void *arg)
                 game_state = 3;
                 store_data();
 
-                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-                lcd_clear_screen(LCD_COLOR_BLACK);
-                lcd_draw_string("GAME OVER",
+                gk_lcd_clear();
+                gk_lcd_text("GAME OVER",
                      BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
                      BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
                      LCD_COLOR_RED, LCD_COLOR_BLACK);
-                xSemaphoreGive(LCD_Mutex);
 
                 vTaskDelay(pdMS_TO_TICKS(2000));
 
-                xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-                lcd_clear_screen(LCD_COLOR_BLACK);
-                lcd_draw_string("SW1: New Game?",
+                gk_lcd_clear();
+                gk_lcd_text("SW1: New Game?",
                      BETWEEN_PLAYER_FUNDS_STRING_COORD_X,
                      BETWEEN_PLAYER_FUNDS_COORD_Y + 50,
                      LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-                xSemaphoreGive(LCD_Mutex);
 
                 xEventGroupClearBits(RTOS_EventGroup, SYSTEM_EVENT_MASK);
 
@@ -550,6 +554,105 @@ static void system_control_task(void *arg)
                 configASSERT(0);
         }
     }
+}
+
+/******************************************************************************
+ * LCD gatekeeper requests. Each one fills in a payload and sends it to the
+ * LCD gatekeeper queue. Drawing happens in task_lcd, in the order requested.
+ ******************************************************************************/
+static void gk_lcd_send(sensor_payload_t *request)
+{
+    request->type = PAYLOAD_TYPE_LCD;
+    request->response_queue = NULL;
+
+    xQueueSend(xQueue_LCD, request, portMAX_DELAY);
+}
+
+static void gk_lcd_clear(void)
+{
+    sensor_payload_t request;
+
+    request.lcd.cmd = LCD_CMD_CLEAR_SCREEN;
+    request.lcd.bcolor = LCD_COLOR_BLACK;
+
+    gk_lcd_send(&request);
+}
+
+static void gk_lcd_text(const char *text, uint16_t x, uint16_t y, uint16_t fcolor, uint16_t bcolor)
+{
+    sensor_payload_t request;
+
+    request.lcd.cmd = LCD_CMD_DRAW_STRING;
+    request.lcd.x = x;
+    request.lcd.y = y;
+    request.lcd.fcolor = fcolor;
+    request.lcd.bcolor = bcolor;
+
+    strncpy((char *)request.lcd.string, text, sizeof(request.lcd.string) - 1);
+    request.lcd.string[sizeof(request.lcd.string) - 1] = '\0';
+
+    gk_lcd_send(&request);
+}
+
+static void gk_lcd_card(card_suit_t suit, card_rank_t rank, between_card_location_t location)
+{
+    sensor_payload_t request;
+
+    request.lcd.cmd = LCD_CMD_DRAW_CARD;
+    request.lcd.card_suit = (uint8_t)suit;
+    request.lcd.card_rank = (uint8_t)rank;
+    request.lcd.card_location = (uint8_t)location;
+
+    gk_lcd_send(&request);
+}
+
+static void gk_lcd_start_screen(void)
+{
+    sensor_payload_t request;
+
+    request.lcd.cmd = LCD_CMD_DRAW_START_SCREEN;
+
+    gk_lcd_send(&request);
+}
+
+static void gk_lcd_brightness(uint8_t pct)
+{
+    sensor_payload_t request;
+
+    request.lcd.cmd = LCD_CMD_SET_BRIGHTNESS;
+    request.lcd.brightness = pct;
+
+    gk_lcd_send(&request);
+}
+
+static void gk_draw_funds(void)
+{
+    char buffer[16];
+
+    snprintf(buffer, sizeof(buffer), "Funds: %lu", (unsigned long)player_funds);
+    gk_lcd_text(buffer,
+                BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y,
+                BETWEEN_PLAYER_FUNDS_COLOR, LCD_COLOR_BLACK);
+}
+
+static void gk_draw_bet(void)
+{
+    char buffer[16];
+
+    snprintf(buffer, sizeof(buffer), "Bet: %lu", (unsigned long)player_bet);
+    gk_lcd_text(buffer,
+                BETWEEN_PLAYER_BET_STRING_COORD_X, BETWEEN_PLAYER_BET_COORD_Y,
+                BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
+}
+
+static void gk_draw_bank(void)
+{
+    char buffer[16];
+
+    snprintf(buffer, sizeof(buffer), "Bank: %lu", (unsigned long)bank_funds);
+    gk_lcd_text(buffer,
+                BETWEEN_BANK_FUNDS_STRING_COORD_X, BETWEEN_BANK_FUNDS_COORD_Y,
+                BETWEEN_BANK_FUNDS_COLOR, LCD_COLOR_BLACK);
 }
 
 /******************************************************************************
@@ -581,36 +684,15 @@ static void deal_two_cards(void)
 
 /******************************************************************************
  * Clears the screen and draws funds, bank, bet and the first two cards.
- * Takes the LCD mutex itself, so the caller must not be holding it.
  ******************************************************************************/
 static void redraw_game_screen(void)
 {
-    card_t card1 =
-    {
-        .suit         = sequence_suits[suit1],
-        .rank         = sequence_ranks[rank1],
-        .hidden       = false,
-        .card_bcolor  = LCD_COLOR_WHITE,
-        .border_color = LCD_COLOR_BLUE,
-    };
-
-    card_t card2 =
-    {
-        .suit         = sequence_suits[suit2],
-        .rank         = sequence_ranks[rank2],
-        .hidden       = false,
-        .card_bcolor  = LCD_COLOR_WHITE,
-        .border_color = LCD_COLOR_BLUE,
-    };
-
-    xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-    lcd_clear_screen(LCD_COLOR_BLACK);
-    between_render_player_funds(player_funds, BETWEEN_PLAYER_FUNDS_COLOR, LCD_COLOR_BLACK);
-    between_render_bank_funds(bank_funds, BETWEEN_BANK_FUNDS_COLOR, LCD_COLOR_BLACK);
-    between_render_player_bet(player_bet, BETWEEN_PLAYER_BET_COLOR, LCD_COLOR_BLACK);
-    between_render_card(&card1, BETWEEN_CARD_LOCATION_LEFT);
-    between_render_card(&card2, BETWEEN_CARD_LOCATION_RIGHT);
-    xSemaphoreGive(LCD_Mutex);
+    gk_lcd_clear();
+    gk_draw_funds();
+    gk_draw_bank();
+    gk_draw_bet();
+    gk_lcd_card(sequence_suits[suit1], sequence_ranks[rank1], BETWEEN_CARD_LOCATION_LEFT);
+    gk_lcd_card(sequence_suits[suit2], sequence_ranks[rank2], BETWEEN_CARD_LOCATION_RIGHT);
 }
 
 /******************************************************************************
@@ -625,21 +707,11 @@ static bool player_won(void)
  * Draws the third card, the updated funds and bank, and the WIN/LOSE text.
  * The result is worked out from the cards and the bet, so it can be drawn
  * again after loading a saved game. Funds must already include the result.
- * Takes the LCD mutex itself, so the caller must not be holding it.
  ******************************************************************************/
 static void show_result(void)
 {
     char result_text[24];
     bool win = player_won();
-
-    card_t card3 =
-    {
-        .suit         = sequence_suits[suit3],
-        .rank         = sequence_ranks[rank3],
-        .hidden       = false,
-        .card_bcolor  = LCD_COLOR_WHITE,
-        .border_color = LCD_COLOR_BLUE,
-    };
 
     if (win) {
         snprintf(result_text, sizeof(result_text), "WIN +%lu", (unsigned long)player_bet);
@@ -647,17 +719,15 @@ static void show_result(void)
         snprintf(result_text, sizeof(result_text), "LOSE -%lu", (unsigned long)player_bet);
     }
 
-    xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-    between_render_card(&card3, BETWEEN_CARD_LOCATION_CENTER);
-    between_render_player_funds(player_funds, BETWEEN_PLAYER_FUNDS_COLOR, LCD_COLOR_BLACK);
-    between_render_bank_funds(bank_funds, BETWEEN_BANK_FUNDS_COLOR, LCD_COLOR_BLACK);
-    lcd_draw_string(result_text,
-                    RESULT_COORD_X, RESULT_COORD_Y,
-                    win ? LCD_COLOR_GREEN : LCD_COLOR_RED, LCD_COLOR_BLACK);
-    lcd_draw_string("SW1: Next",
-                    PROMPT_COORD_X, PROMPT_COORD_Y,
-                    LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-    xSemaphoreGive(LCD_Mutex);
+    gk_lcd_card(sequence_suits[suit3], sequence_ranks[rank3], BETWEEN_CARD_LOCATION_CENTER);
+    gk_draw_funds();
+    gk_draw_bank();
+    gk_lcd_text(result_text,
+                RESULT_COORD_X, RESULT_COORD_Y,
+                win ? LCD_COLOR_GREEN : LCD_COLOR_RED, LCD_COLOR_BLACK);
+    gk_lcd_text("SW1: Next",
+                PROMPT_COORD_X, PROMPT_COORD_Y,
+                LCD_COLOR_WHITE, LCD_COLOR_BLACK);
 }
 
 /******************************************************************************
@@ -698,18 +768,15 @@ static void brightness_adjust(void)
     char buffer[24];
     uint16_t reading;
 
-    /* Ignore any SW3 press from before this mode started */
     xEventGroupClearBits(RTOS_EventGroup, RTOS_EVENT_SW3_PRESSED);
 
-    xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-    lcd_clear_screen(LCD_COLOR_BLACK);
-    lcd_draw_string("Move finger away to",
-                    BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y,
-                    LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-    lcd_draw_string("brighten. SW3 to set.",
-                    BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y + 30,
-                    LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-    xSemaphoreGive(LCD_Mutex);
+    gk_lcd_clear();
+    gk_lcd_text("Move finger away to",
+                BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y,
+                LCD_COLOR_WHITE, LCD_COLOR_BLACK);
+    gk_lcd_text("brighten. SW3 to set.",
+                BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y + 30,
+                LCD_COLOR_WHITE, LCD_COLOR_BLACK);
 
     while (1) {
         EventBits_t bits = xEventGroupWaitBits(RTOS_EventGroup,
@@ -719,7 +786,7 @@ static void brightness_adjust(void)
                                                pdMS_TO_TICKS(ALS_POLL_MS));
 
         if (bits & RTOS_EVENT_SW3_PRESSED) {
-            break;      /* the brightness stays at the last preview value */
+            break;
         }
 
         if (als_read(&reading)) {
@@ -735,15 +802,14 @@ static void brightness_adjust(void)
             uint32_t pct = BRIGHTNESS_MIN_PCT +
                 ((r - ALS_COVERED_MAX) * (100 - BRIGHTNESS_MIN_PCT)) / (ALS_FAR_MIN - ALS_COVERED_MAX);
 
-            lcd_set_brightness((uint8_t)pct);
+            /* Set the brightness first so the preview text is drawn at it */
+            gk_lcd_brightness((uint8_t)pct);
 
             snprintf(buffer, sizeof(buffer), "Brightness: %3u%%", (unsigned int)pct);
 
-            xSemaphoreTake(LCD_Mutex, portMAX_DELAY);
-            lcd_draw_string(buffer,
-                            BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y + 80,
-                            LCD_COLOR_WHITE, LCD_COLOR_BLACK);
-            xSemaphoreGive(LCD_Mutex);
+            gk_lcd_text(buffer,
+                        BETWEEN_PLAYER_FUNDS_STRING_COORD_X, BETWEEN_PLAYER_FUNDS_COORD_Y + 80,
+                        LCD_COLOR_WHITE, LCD_COLOR_BLACK);
         }
     }
 

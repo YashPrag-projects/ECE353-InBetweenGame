@@ -19,6 +19,9 @@
      LCD_CMD_CLEAR_SCREEN,
      LCD_CMD_DRAW_RECTANGLE,
      LCD_CMD_DRAW_STRING,
+     LCD_CMD_DRAW_CARD,
+     LCD_CMD_DRAW_START_SCREEN,
+     LCD_CMD_SET_BRIGHTNESS
  } lcd_cmd_t;
 
  typedef struct
@@ -32,6 +35,10 @@
     uint16_t bcolor;                // Background color
     bool centered;                  // Centered flag
     uint8_t string[32];             // String to display (only for draw string)
+    uint8_t card_suit;              // card_suit_t (only for draw card)
+    uint8_t card_rank;              // card_rank_t (only for draw card)
+    uint8_t card_location;          // between_card_location_t (only for draw card)
+    uint8_t brightness;
  } payload_lcd_t;
 
  #endif /* LCD_PAYLOAD_H */
