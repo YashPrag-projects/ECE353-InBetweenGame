@@ -112,17 +112,7 @@ static const card_rank_t sequence_ranks[13] =
     CARD_RANK_Q, CARD_RANK_K, CARD_RANK_A
 };
 
-/*
- * Values that get saved to the EEPROM. Each value is stored as 2 bytes
- * (low byte first) right after a 2 byte signature.
- *
- *  [0] game_state   (0 = dealing, 1 = waiting for bet, 2 = result shown, 3 = game over)
- *  [1] player_bet
- *  [2] player_funds
- *  [3] bank_funds
- *  [4] suit1   [5] rank1   [6] suit2   [7] rank2
- *  [8] suit3   [9] rank3
- */
+
 int eeprom_storage[10] = {};
 int game_state = 0;
 
@@ -277,12 +267,7 @@ static void rtos_register_application_tasks(void)
 #define SYSTEM_EVENT_MASK (RTOS_EVENT_SW1_PRESSED | RTOS_EVENT_SW2_PRESSED | RTOS_EVENT_SW3_PRESSED | RTOS_EVENT_AMBIENT_LIGHT_STATUS)
 
 /******************************************************************************
- * System control task: state machine for the game.
- *
- * Each state waits for input only where it needs it, so a state change never
- * needs an extra button press and no state spins without blocking.
- * This task never touches the LCD, EEPROM or ambient light sensor directly.
- * It only sends requests to their gatekeeper tasks.
+ * System control task
  ******************************************************************************/
 static void system_control_task(void *arg)
 {
@@ -328,7 +313,7 @@ static void system_control_task(void *arg)
                 break;
 
             case STATE_STARTUP_MENU:
-                /* New game: reset the game data */
+                /* New game */
                 player_funds = HW01_STARTING_PLAYER_FUNDS;
                 bank_funds   = HW01_STARTING_BANK_FUNDS;
                 player_bet   = HW01_STARTING_BET;
@@ -386,10 +371,10 @@ static void system_control_task(void *arg)
                 }
 
                 if (game_state == 0) {
-                    /* Round hadn't started: deal a fresh one with the saved funds */
+                    /* Round hasn't started: deal a fresh one with the saved funds */
                     state = STATE_DEAL_CARDS;
                 } else if (game_state == 1) {
-                    /* Same two cards, back to betting */
+                    /* Draw the same 2 cards */
                     redraw_game_screen();
                     state = STATE_WAIT_FOR_BET;
                 } else {
@@ -557,8 +542,7 @@ static void system_control_task(void *arg)
 }
 
 /******************************************************************************
- * LCD gatekeeper requests. Each one fills in a payload and sends it to the
- * LCD gatekeeper queue. Drawing happens in task_lcd, in the order requested.
+ * LCD Gatekeeper Request Methods
  ******************************************************************************/
 static void gk_lcd_send(sensor_payload_t *request)
 {
@@ -656,7 +640,7 @@ static void gk_draw_bank(void)
 }
 
 /******************************************************************************
- * Deals 2 cards. The 2nd card must always be higher than the first, so if
+ * Method that "deals" 2 cards. The 2nd card must always be higher than the first, so if
  * it is not they swap places.
  ******************************************************************************/
 static void deal_two_cards(void)
@@ -696,7 +680,7 @@ static void redraw_game_screen(void)
 }
 
 /******************************************************************************
- * The player wins only if the third card is strictly between the first two.
+ * The player wins only if the third card is  between the first two.
  ******************************************************************************/
 static bool player_won(void)
 {
@@ -705,8 +689,6 @@ static bool player_won(void)
 
 /******************************************************************************
  * Draws the third card, the updated funds and bank, and the WIN/LOSE text.
- * The result is worked out from the cards and the bet, so it can be drawn
- * again after loading a saved game. Funds must already include the result.
  ******************************************************************************/
 static void show_result(void)
 {
@@ -817,7 +799,7 @@ static void brightness_adjust(void)
 }
 
 /******************************************************************************
- * EEPROM save / load
+ * EEPROM save/load methods
  ******************************************************************************/
 static bool save_write_byte(uint16_t address, uint8_t value)
 {
@@ -939,6 +921,7 @@ static bool read_data(int count) {
     return true;
 }
 
+/* Detects if the saved cards are valid */
 static bool saved_cards_valid(bool include_third)
 {
     if (suit1 < 0 || suit1 > 3 || suit2 < 0 || suit2 > 3) {
